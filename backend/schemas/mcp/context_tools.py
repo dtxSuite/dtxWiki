@@ -100,7 +100,20 @@ class CreateContextPageInput(ContextPageCreateRequest):
     model_config = ConfigDict(extra="forbid")
 
 
-class ContextEditResult(BaseModel):
+class _ContextEditLinks(BaseModel):
+    stable_url: str | None = Field(
+        description=(
+            "Absolute browser URL for this page, or null when no valid public "
+            "base URL is configured."
+        ),
+        json_schema_extra=WIRE_EXPLICIT_FIELD,
+    )
+    link_markdown: str = Field(
+        description="Copyable Markdown link with a relative path for page bodies."
+    )
+
+
+class ContextEditResult(_ContextEditLinks):
     """What an edit command saved: the version to address next and what changed.
 
     The body is not repeated. edit_receipt.changes quotes the replaced
@@ -160,7 +173,7 @@ class BeginContextEditInput(BeginContextEditCommand):
     model_config = ConfigDict(extra="forbid")
 
 
-class BeginContextEditResult(PagePayload):
+class BeginContextEditResult(PagePayload, _ContextEditLinks):
     """The complete open edit, with the MCP page identity spelling."""
 
     # The shared REST model keeps these fields until its UI cleanup.

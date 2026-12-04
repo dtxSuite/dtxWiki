@@ -181,7 +181,8 @@ TOOL_META = {
         "permissions, how to find pages and the read/write workflow. 'normal' "
         "adds taxonomies, prompts/resources, AgentPage policy, hot concepts "
         "and your full tool list; 'detailed' adds the full workspace summary "
-        "and field explanations. Every level lists all three.",
+        "and field explanations. Every level includes "
+        "workspace_summary.public_base_url for resolving relative browser links.",
         True,
     ),
     "search": (
@@ -452,8 +453,8 @@ TOOL_META = {
         "destination is the exact system ref (dtxwiki://index/<kind>/<id>); "
         "later links on the line belong to its summary. Pass that destination "
         "unchanged to get_index node for a folder or read_concept path for "
-        "Context/Library, with the same workspace_id. The ref is not a "
-        "user-facing link: answer with read results' link_markdown. "
+        "Context/Library, with the same workspace_id. For a browser link, "
+        "use stable_url from the read result. "
         "format='nodes' returns one tree node and its visible children with "
         "node_id instead: walk from /context to choose a "
         "placement_parent_node_id for create_context_page.",
@@ -463,10 +464,9 @@ TOOL_META = {
         "Read concept",
         "Read a Context page or Library item by a dtxwiki://index/context or "
         "dtxwiki://index/library ref from get_index (unchanged), a Context page "
-        "UUID or stable_url, or its canonical Library item URL. Returns YAML "
-        "frontmatter "
-        "and Markdown with per-actor visibility, plus link_markdown to use in "
-        "answers.",
+        "UUID or relative /p/ page path, or its canonical Library item URL. "
+        "Returns YAML frontmatter and Markdown with per-actor visibility "
+        "along with link_markdown and stable_url.",
         True,
     ),
     "read_context_outline": (

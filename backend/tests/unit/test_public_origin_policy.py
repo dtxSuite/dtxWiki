@@ -48,7 +48,9 @@ def test_capability_reads_never_touch_the_network(monkeypatch):
         "https://wiki.example.com/prefix",
         "https://wiki.example.com?a=1",
         "https://wiki.example.com#frag",
+        "https://wiki.example.com?",
         "https://wiki.example.com\nX-Injected: 1",
+        "https://[2001:db8::1",
     ],
 )
 def test_unusable_origins_cannot_offer_oauth(url):

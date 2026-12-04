@@ -97,6 +97,7 @@ from backend.services.grep_wiki import grep_wiki as grep_wiki_service
 from backend.services.index_refs import parse_index_ref
 from backend.services.maintenance_rounds import UNTRUSTED_CONTEXT_NOTICE
 from backend.services.mcp_context_projection import (
+    configured_mcp_public_origin,
     context_record,
     folder_links,
     guide_payload,
@@ -379,7 +380,14 @@ def guide(payload: dict, ctx: ToolCallContext) -> GuideOutput:
             envelope=error_envelope(actor, exc.error_code, message=str(exc) or None)
         )
     return GuideOutput(
-        envelope=ok_envelope(actor), data=guide_payload(data, ctx.workspace_id)
+        envelope=ok_envelope(actor),
+        data=guide_payload(
+            data,
+            ctx.workspace_id,
+            public_base_url=configured_mcp_public_origin(
+                getattr(ctx.services, "settings", None)
+            ),
+        ),
     )
 
 

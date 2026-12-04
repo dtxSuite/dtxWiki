@@ -603,8 +603,8 @@ ADVISORY_WARNING_MESSAGES = {
     ),
     "context_page_has_no_graph_visible_links": (
         "This page has no authored link to another published Context page that "
-        "can appear in the graph. Add [[slug]] or "
-        "[title](/context?target=<id>)."
+        "can appear in the graph. Copy link_markdown from a search or read "
+        "result for another published Context page."
     ),
 }
 

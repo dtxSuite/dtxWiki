@@ -20,7 +20,8 @@ from backend.tests.integration._cross_transport_helpers import make_client
 WARNING_CODE = "context_page_has_no_graph_visible_links"
 WARNING_MESSAGE = (
     "This page has no authored link to another published Context page that can "
-    "appear in the graph. Add [[slug]] or [title](/context?target=<id>)."
+    "appear in the graph. Copy link_markdown from a search or read result for "
+    "another published Context page."
 )
 
 
@@ -163,7 +164,7 @@ def test_submit_with_graph_visible_link_has_no_warning(
 ):
     target = _publish_target(page_service, slug=f"linked-target-{link_syntax}")
     link = (
-        f"[Target](/context?target={target.id})"
+        f"[Target](/p/{target.workspace_id}/{target.id})"
         if link_syntax == "context_url"
         else f"[[{target.slug}]]"
     )
@@ -520,10 +521,11 @@ def test_runner_structured_content_preserves_submit_warning(page_service, actor)
 
     assert result.isError is False
     assert result.structuredContent is not None
-    warning_codes = {
-        warning["code"] for warning in result.structuredContent["envelope"]["warnings"]
+    warning_messages = {
+        warning["code"]: warning["message"]
+        for warning in result.structuredContent["envelope"]["warnings"]
     }
-    assert WARNING_CODE in warning_codes
+    assert warning_messages[WARNING_CODE] == WARNING_MESSAGE
 
 
 def test_non_live_submitted_version_cannot_emit_warning(page_service, actor):

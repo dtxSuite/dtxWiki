@@ -393,6 +393,7 @@
           },
           "workspace_summary": {
             "additionalProperties": true,
+            "description": "Workspace summary for the requested detail level, including public_base_url (the server's public origin, or null if unavailable).",
             "title": "Workspace Summary",
             "type": "object"
           }

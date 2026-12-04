@@ -258,8 +258,9 @@ def test_unknown_conversation_token_self_corrects_on_next_echo(
     )
 
     async def run():
+        settings = Settings(public_base_url="https://guide.example.test/")
         server = create_mcp_server(
-            settings=Settings(database_url="sqlite+pysqlite:///:memory:"),
+            settings=settings,
             actor=actor,
             page_service=page_service,
         )
@@ -296,9 +297,27 @@ def test_unknown_conversation_token_self_corrects_on_next_echo(
             assert second.isError is False
             assert second_payload["envelope"]["result_status"] == "succeeded"
             assert second_payload["envelope"]["conversation_token"] == next_token
+            assert (
+                second_payload["data"]["workspace_summary"]["public_base_url"]
+                == "https://guide.example.test"
+            )
             assert set(second_payload["data"]["available_tools"]) == set(
                 visible_tool_names(actor)
             )
+
+            created = await client.call_tool(
+                "create_context_page",
+                {
+                    "conversation_token": next_token,
+                    "workspace_id": str(workspace_id),
+                    "idempotency_key": "create-after-token-recovery",
+                    "title": "Recovered conversation",
+                },
+            )
+            assert not created.isError, created.structuredContent
+            data = created.structuredContent["data"]
+            path = f"/p/{workspace_id}/{data['page_id']}"
+            assert data["stable_url"] == f"https://guide.example.test{path}"
 
             malformed = await client.call_tool(
                 "guide",

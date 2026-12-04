@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
+from backend.app.settings import get_settings
 from backend.mcp.router import dispatch
 from backend.models.context import ContextPage, ContextPageVersion
 from backend.models.mcp_trace import MCPWriteIdempotency
@@ -63,11 +64,15 @@ def _create_page(page_service, actor, workspace_id, **overrides):
     return response.data
 
 
-def test_create_context_page_creates_shared_draft(page_service, actor):
+def test_create_context_page_creates_shared_draft(page_service, actor, monkeypatch):
+    monkeypatch.setattr(get_settings(), "public_base_url", "https://wiki.example.test/")
     workspace_id = _workspace(page_service)
-    data = _create_page(page_service, actor, workspace_id)
+    data = _create_page(page_service, actor, workspace_id, title="Deploy [Ops]")
     assert data.version_status == "draft"
     assert data.editing_revision == 1
+    path = f"/p/{workspace_id}/{data.id}"
+    assert data.stable_url == f"https://wiki.example.test{path}"
+    assert data.link_markdown == rf"[Deploy \[Ops\]]({path})"
 
 
 def test_read_only_actor_cannot_create_context_page(page_service, read_only_actor):
@@ -88,8 +93,9 @@ def test_read_only_actor_cannot_create_context_page(page_service, read_only_acto
 
 
 def test_begin_context_edit_idempotently_resumes_session_by_stable_url(
-    page_service, actor
+    page_service, actor, monkeypatch
 ):
+    monkeypatch.setattr(get_settings(), "public_base_url", None)
     workspace_id = _workspace(page_service)
     created = _create_page(page_service, actor, workspace_id)
 
@@ -108,6 +114,8 @@ def test_begin_context_edit_idempotently_resumes_session_by_stable_url(
     assert response.envelope.result_status == "succeeded", response.envelope
     assert response.data.version_id == created.version_id
     assert response.data.version_status == "draft"
+    assert response.data.stable_url is None
+    assert response.data.link_markdown == created.link_markdown
 
 
 def test_update_then_submit_context_edit_happy_path(page_service, actor):

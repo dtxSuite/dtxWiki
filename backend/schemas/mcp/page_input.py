@@ -32,7 +32,7 @@ MCPPageInput = Annotated[
             "minLength": 1,
             "maxLength": 512,
             "description": (
-                "Context page UUID or stable_url: /p/<workspace_id>/<page_id> "
+                "Context page UUID or relative /p/<workspace_id>/<page_id> "
                 "or /p/<page_id> in this workspace."
             ),
         }
@@ -77,8 +77,9 @@ MCPReadConceptPathInput = Annotated[
             "description": (
                 "Exact dtxwiki://index/context/<id> or dtxwiki://index/library/<id> "
                 "Markdown destination from get_index, unchanged with the same "
-                "workspace_id; or a Context page UUID, stable URL, or "
-                "Library /workspaces/<workspace_id>/library/items/<id> URL."
+                "workspace_id. Also accepts a Context page UUID, relative /p/ "
+                "page path, or Library /workspaces/<workspace_id>/library/items/"
+                "<id> URL."
             ),
         }
     ),

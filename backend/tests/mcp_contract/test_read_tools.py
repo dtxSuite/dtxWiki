@@ -3,6 +3,7 @@ import time
 import pytest
 from sqlalchemy import select
 
+from backend.app.settings import Settings
 from backend.mcp.router import dispatch
 from backend.models.agent import AgentPage, AgentPageVersion
 from backend.models.context import ContextPage, ContextPageVersion, EdgeProjection
@@ -14,6 +15,7 @@ from backend.policy.rbac import grant_workspace_membership
 from backend.schemas.mcp.read_tools import ReadAgentPageOutput
 from backend.schemas.read import SEARCH_QUERY_MAX_LENGTH
 from backend.scripts.seed_dev import DEFAULT_AGENT_PAGE_SLUG
+from backend.services import mcp_context_projection
 from backend.services.extraction_service import ExtractionService
 from backend.services.library_service import LibraryService
 from backend.services.page_service import sync_page_projections
@@ -80,8 +82,12 @@ def test_mcp_lists_actor_workspaces(page_service):
     assert response.data.workspaces[0].role == "owner"
 
 
-def test_mcp_guide_and_agent_read_tools(page_service, actor, mcp_default_actor):
+def test_mcp_guide_and_agent_read_tools(
+    page_service, actor, mcp_default_actor, monkeypatch
+):
     workspace_id = _workspace_id(page_service)
+    settings = Settings(public_base_url=None)
+    monkeypatch.setattr(mcp_context_projection, "get_settings", lambda: settings)
 
     guide = dispatch(
         "guide",
@@ -107,6 +113,7 @@ def test_mcp_guide_and_agent_read_tools(page_service, actor, mcp_default_actor):
     # No detail_level: brief, which leaves the tool list to tools/list.
     assert guide.data.detail_level == "brief"
     assert guide.data.workspace_summary["slug"] == "default"
+    assert guide.data.workspace_summary["public_base_url"] is None
     assert guide.data.available_tools == []
     assert categories.data[0].category == "agent_guide"
     assert agent_page.data.body_markdown.startswith("# Default System Prompt")

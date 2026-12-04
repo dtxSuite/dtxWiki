@@ -51,6 +51,10 @@ from backend.services.context_link_advisory import (
 )
 from backend.services.mcp_chat_service import ensure_chat_session
 from backend.services.mcp_client_service import resolve_trace_mcp_client
+from backend.services.mcp_context_projection import (
+    configured_mcp_public_origin,
+    page_links,
+)
 from backend.services.page_service import (
     PageConflictError,
     PageNotFoundError,
@@ -241,7 +245,19 @@ def _stale_base_envelope(actor, exc: PageConflictError):
     )
 
 
-def _edit_result(data: PagePayload) -> ContextEditResult:
+def _edit_links(
+    data: PagePayload, ctx: ToolCallContext | None
+) -> dict[str, str | None]:
+    services = ctx.services if ctx is not None else None
+    origin = configured_mcp_public_origin(getattr(services, "settings", None))
+    links = page_links(data.workspace_id, data.id, data.title)
+    return {
+        "stable_url": f"{origin}{links['stable_url']}" if origin is not None else None,
+        "link_markdown": links["link_markdown"],
+    }
+
+
+def _edit_result(data: PagePayload, ctx: ToolCallContext | None) -> ContextEditResult:
     """What an edit command saved, without repeating the body.
 
     The receipt instance is kept, not re-dumped, so its private Chats preview
@@ -251,6 +267,7 @@ def _edit_result(data: PagePayload) -> ContextEditResult:
     result = ContextEditResult.model_validate(
         {
             **data.model_dump(include=set(ContextEditResult.model_fields)),
+            **_edit_links(data, ctx),
             "page_id": data.id,
             "replayed": data._replayed,
             "placement_parent_node_id": (
@@ -263,12 +280,15 @@ def _edit_result(data: PagePayload) -> ContextEditResult:
     return result
 
 
-def _begin_edit_result(data: PagePayload) -> BeginContextEditResult:
+def _begin_edit_result(
+    data: PagePayload, ctx: ToolCallContext | None
+) -> BeginContextEditResult:
     result = BeginContextEditResult.model_validate(
         {
             **data.model_dump(
                 include=set(BeginContextEditResult.model_fields) - {"id"}
             ),
+            **_edit_links(data, ctx),
             "page_id": data.id,
             "replayed": data._replayed,
         }
@@ -344,7 +364,7 @@ def create_context_page(
             idempotency_key=request.idempotency_key,
             with_edit_receipt=True,
         )
-        data = _edit_result(data)
+        data = _edit_result(data, ctx)
     except ValidationError as exc:
         return CreateContextPageToolOutput(
             envelope=validation_error_envelope(
@@ -386,7 +406,7 @@ def begin_context_edit(
         )
     except (PageServiceError, ReadServiceError) as exc:
         return BeginContextEditToolOutput(envelope=_service_error_envelope(actor, exc))
-    data = _begin_edit_result(data)
+    data = _begin_edit_result(data, ctx)
     return BeginContextEditToolOutput(
         envelope=_edit_success_envelope(actor, data), data=data
     )
@@ -418,7 +438,7 @@ def update_context_edit(
             with_edit_receipt=True,
             version_id=request.version_id,
         )
-        data = _edit_result(data)
+        data = _edit_result(data, ctx)
     except ValidationError as exc:
         return UpdateContextEditToolOutput(
             envelope=validation_error_envelope(
@@ -452,7 +472,7 @@ def submit_context_edit_for_review(
             chat_session_id=_chat_session_id(ctx),
             feedback_id=request.feedback_id,
         )
-        data = _edit_result(data)
+        data = _edit_result(data, ctx)
     except ValidationError as exc:
         return SubmitContextEditForReviewToolOutput(
             envelope=validation_error_envelope(
@@ -569,7 +589,7 @@ def patch_context_edit(
             idempotency_key=request.idempotency_key,
             chat_session_id=_chat_session_id(ctx),
         )
-        data = _edit_result(data)
+        data = _edit_result(data, ctx)
     except ValidationError as exc:
         return PatchContextEditToolOutput(
             envelope=validation_error_envelope(
@@ -637,7 +657,8 @@ def bring_in_context_version(
                 actor_provenance=actor.provenance,
                 commit_version_id=request.commit_version_id,
                 on_conflict=request.on_conflict,
-            )
+            ),
+            ctx,
         )
     except ValidationError as exc:
         return BringInContextVersionToolOutput(
@@ -677,7 +698,7 @@ def publish_context_edit(
             result_page_metadata=_metadata_patch(request.result_page_metadata),
             idempotency_key=request.idempotency_key,
         )
-        data = _edit_result(result.page)
+        data = _edit_result(result.page, ctx)
     except ValidationError as exc:
         return PublishContextEditToolOutput(
             envelope=validation_error_envelope(

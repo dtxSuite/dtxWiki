@@ -116,7 +116,23 @@ def resolve_public_origin(public_base_url: str | None) -> PublicOrigin:
             message="The configured public URL contains control characters.",
         )
 
-    parsed = urlsplit(value)
+    if "\\" in value or any(character.isspace() for character in value):
+        return PublicOrigin(
+            origin=None,
+            https_configured=False,
+            reason=_REASON_MALFORMED,
+            message="The configured public URL contains whitespace or backslashes.",
+        )
+
+    try:
+        parsed = urlsplit(value)
+    except ValueError:
+        return PublicOrigin(
+            origin=None,
+            https_configured=False,
+            reason=_REASON_MALFORMED,
+            message="The configured public URL is malformed.",
+        )
     scheme = parsed.scheme.lower()
 
     if scheme not in {"http", "https"}:
@@ -150,7 +166,7 @@ def resolve_public_origin(public_base_url: str | None) -> PublicOrigin:
             message="The configured public URL must not carry a username or password.",
         )
 
-    if parsed.query or parsed.fragment:
+    if "?" in value or "#" in value:
         return PublicOrigin(
             origin=None,
             https_configured=False,

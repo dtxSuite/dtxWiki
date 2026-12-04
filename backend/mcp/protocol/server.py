@@ -3,7 +3,12 @@
 from mcp import types
 from mcp.server import Server
 
-from backend.app.container import AppContainer, ToolCallContext
+from backend.app.container import (
+    AppContainer,
+    DatabaseProvider,
+    ServiceRegistry,
+    ToolCallContext,
+)
 from backend.app.settings import Settings
 from backend.mcp.protocol.instructions import MCP_SERVER_INSTRUCTIONS
 from backend.mcp.protocol.lifecycle import enforce_actor_mcp_surface_lifecycle
@@ -53,18 +58,22 @@ def create_mcp_server(
         if container is not None
         else session_factory or resolved_page_service.session_factory
     )
-    tool_context = (
-        ToolCallContext(
-            actor=actor,
-            db=container.db,
-            page_service=resolved_page_service,
-            search_service=search_service,
-            services=container.get_services(),
-            conversation_token=mcp_session_id,
-        )
-        if container is not None
-        else None
+    if container is None:
+        db = DatabaseProvider(None, session_factory=resolved_session_factory)
+        services = ServiceRegistry()
+        services.settings = settings
+    else:
+        db = container.db
+        services = container.get_services()
+    tool_context = ToolCallContext(
+        actor=actor,
+        db=db,
+        page_service=resolved_page_service,
+        search_service=search_service,
+        services=services,
+        conversation_token=mcp_session_id,
     )
+    resource_context = tool_context if container is not None else None
     server = Server(
         # ``serverInfo.version``, not the app version alone: the app version
         # does not move when the tool contract moves, which left a client
@@ -112,7 +121,7 @@ def create_mcp_server(
         return list_dtxwiki_prompts(
             actor=actor,
             session_factory=resolved_session_factory,
-            tool_context=tool_context,
+            tool_context=resource_context,
         )
 
     @server.get_prompt()
@@ -122,7 +131,7 @@ def create_mcp_server(
             arguments=arguments,
             actor=actor,
             session_factory=resolved_session_factory,
-            tool_context=tool_context,
+            tool_context=resource_context,
         )
 
     @server.list_resources()
@@ -130,7 +139,7 @@ def create_mcp_server(
         return list_dtxwiki_resources(
             actor=actor,
             session_factory=resolved_session_factory,
-            tool_context=tool_context,
+            tool_context=resource_context,
         )
 
     @server.list_resource_templates()
@@ -138,7 +147,7 @@ def create_mcp_server(
         return list_dtxwiki_resource_templates(
             actor=actor,
             session_factory=resolved_session_factory,
-            tool_context=tool_context,
+            tool_context=resource_context,
         )
 
     @server.read_resource()
@@ -147,7 +156,7 @@ def create_mcp_server(
             uri=uri,
             actor=actor,
             session_factory=resolved_session_factory,
-            tool_context=tool_context,
+            tool_context=resource_context,
         )
 
     return server

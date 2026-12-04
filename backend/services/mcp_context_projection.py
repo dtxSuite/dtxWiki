@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+from backend.app.settings import Settings, get_settings
+from backend.policy.public_origin import resolve_public_origin
 from backend.services.context_links import (
     escape_link_label,
     format_stable_url,
@@ -14,6 +16,10 @@ from backend.services.workspace_urls import (
     library_item_url,
     workspace_path,
 )
+
+
+def configured_mcp_public_origin(settings: Settings | None) -> str | None:
+    return resolve_public_origin((settings or get_settings()).public_base_url).origin
 
 
 def page_links(workspace_id: UUID, page_id: UUID, title: str) -> dict[str, str]:
@@ -99,8 +105,11 @@ def search_payload(data: BaseModel, workspace_id: UUID) -> dict:
     return result
 
 
-def guide_payload(data: BaseModel, workspace_id: UUID) -> dict:
+def guide_payload(
+    data: BaseModel, workspace_id: UUID, *, public_base_url: str | None
+) -> dict:
     result = data.model_dump(mode="json")
+    result["workspace_summary"]["public_base_url"] = public_base_url
     for row in result["hot_concepts"]:
         if row["kind"] == "context_page":
             row["stable_url"] = format_stable_url(workspace_id, UUID(row["id"]))

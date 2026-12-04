@@ -1168,17 +1168,25 @@ publish. For REST, use `submit-for-review` or `merge-preview` followed by
 `versions/{version_id}/publish`. PATCH requires `expected_editing_revision`
 when the base is an open draft.
 
-Context page inputs accept UUIDs and stable `/p/<workspace_id>/<page_id>` links.
-Short `/p/<page_id>` locators resolve only inside the supplied workspace and
-are not browser permalinks. Use a read result's `link_markdown` in responses.
+For a follow-up Context call, use the page UUID (`page_id` in write results).
+Context page inputs also accept relative `/p/<workspace_id>/<page_id>` links.
+Short `/p/<page_id>` locators resolve only inside the supplied workspace.
+
+Copy `link_markdown` from a tool result into an authored document body. Context
+write results return an absolute `stable_url` for browser links and `null` if
+the server has no public origin. Use absolute URLs as returned. For a relative
+`stable_url` from a read result, prepend `workspace_summary.public_base_url`
+from `guide` when available. Otherwise use the relative path. `get_index`
+keeps its discovery references and omits the public base URL.
+
 Context saves expand short `/p/<page_id>` Markdown destinations using the source
 workspace ID, independently of optional lint fixes. Legacy `/context/<name>.md`
 and `/pages/<slug>` body destinations remain authored text and are reported as
 unavailable links; unresolved links do not block saving.
 Library inputs use canonical `/workspaces/<workspace_id>/library/items/<item_id>`
-URLs. Documents are identified by kind and ID throughout REST and MCP; use
-`stable_url` for browser links. `read_concept.path` also accepts the exact
-Context or Library discovery ref returned by `get_index`.
+URLs. Documents are identified by kind and ID throughout REST and MCP.
+`read_concept.path` also accepts the exact Context or Library discovery ref
+returned by `get_index`.
 
 Reference metadata named `link_targets`, when provided by a read surface,
 means server-confirmed links, not permission to activate arbitrary authored
@@ -1209,7 +1217,7 @@ and omission starts from the published version. A submitted draft remains
 editable at the same `version_id`; it does not need to be reopened.
 MCP editing commands use `page_id`, `version_id`, `expected_editing_revision`,
 and `idempotency_key` to detect conflicting updates. Partial reads require a
-top-level `page_id` (UUID or stable URL); optional
+top-level `page_id` (UUID or relative `/p/` path). Optional
 `version_id` selects an exact version of that same page. The former `target`
 object is no longer accepted. MCP update requires `version_id`, removes the
 `base_version_id`/`base_content_hash` inputs, and uses `placement_parent_node_id`.

@@ -457,8 +457,7 @@ class WorkspaceReadService:
                         link_syntax="context_url",
                         template="[title](/p/<workspace_id>/<page_id>)",
                         target_source=(
-                            "Reuse a Context result's link_markdown or "
-                            "stable_url unchanged."
+                            "Copy a Context result's link_markdown into the body."
                         ),
                     ),
                 ],

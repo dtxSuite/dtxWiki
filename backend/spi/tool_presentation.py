@@ -82,10 +82,13 @@ TOOL_ACTIONS = {
     "read_structure_map": "read",
 }
 MCP_CONTEXT_LINK_GUIDANCE = (
-    "Link to another dtxWiki document with the result's link_markdown. "
-    "For a Context page input, pass its stable_url or page_id unchanged. "
-    "Use stable_url for browser links. Authored Context-to-Context link relations "
-    "appear after publication. "
+    "Copy the result's link_markdown into document bodies. "
+    "For a Context page input, use the page UUID (page_id in write results). "
+    "Use an absolute stable_url as returned for browser links. "
+    "For a relative stable_url, prepend workspace_summary.public_base_url from guide "
+    "when available or use the relative path. Build links using only addresses "
+    "returned by tools. Authored Context-to-Context link "
+    "relations appear after publication. "
     "Resource URIs and index refs are discovery addresses. "
     "Pass the index entry's exact Markdown destination unchanged to "
     "get_index.node for folders or read_concept.path for Context/Library, "

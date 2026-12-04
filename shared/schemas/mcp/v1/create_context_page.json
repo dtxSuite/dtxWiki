@@ -187,6 +187,11 @@
             "title": "Editing Revision",
             "type": "integer"
           },
+          "link_markdown": {
+            "description": "Copyable Markdown link with a relative path for page bodies.",
+            "title": "Link Markdown",
+            "type": "string"
+          },
           "lint_report": {
             "additionalProperties": true,
             "description": "Save-time fixes and findings for the final stored body.",
@@ -240,6 +245,19 @@
             "title": "Slug",
             "type": "string"
           },
+          "stable_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absolute browser URL for this page, or null when no valid public base URL is configured.",
+            "title": "Stable Url",
+            "x-wire-explicit": true
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -263,6 +281,8 @@
           }
         },
         "required": [
+          "stable_url",
+          "link_markdown",
           "page_id",
           "version_id",
           "editing_revision",

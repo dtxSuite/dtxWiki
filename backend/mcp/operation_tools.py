@@ -29,10 +29,12 @@ class KeyedTool:
 
     command: str
     result_model: type[BaseModel]
-    serve: Callable[[Any], BaseModel] | None = None
+    serve: Callable[[Any, ToolCallContext | None], BaseModel] | None = None
 
 
-def _mcp_cite_result(result: ReferenceCommandResult) -> MCPCiteResult:
+def _mcp_cite_result(
+    result: ReferenceCommandResult, _ctx: ToolCallContext | None
+) -> MCPCiteResult:
     return MCPCiteResult.model_validate(result.model_dump())
 
 
@@ -61,13 +63,15 @@ KEYED_TOOLS: dict[str, KeyedTool] = {
 KEYED_TOOL_COMMANDS = {name: tool.command for name, tool in KEYED_TOOLS.items()}
 
 
-def keyed_result(tool_name: str, stored: dict[str, Any]) -> dict[str, Any]:
+def keyed_result(
+    tool_name: str, stored: dict[str, Any], ctx: ToolCallContext | None = None
+) -> dict[str, Any]:
     """The stored result as a same-key resend would serve it."""
 
     tool = KEYED_TOOLS[tool_name]
     result = restore_ledger_result(stored, tool.result_model)
     if tool.serve is not None:
-        result = tool.serve(result)
+        result = tool.serve(result, ctx)
     return omit_declared_defaults(type(result), result.model_dump(mode="json"))
 
 
@@ -118,7 +122,7 @@ def get_operation_status(
         status=snapshot.status,
         next_action=snapshot.next_action,
         result=(
-            keyed_result(snapshot.tool_name, snapshot.receipt_payload)
+            keyed_result(snapshot.tool_name, snapshot.receipt_payload, ctx)
             if snapshot.receipt_payload is not None
             else None
         ),

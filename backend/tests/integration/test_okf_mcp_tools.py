@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from backend.app.container import DatabaseProvider, ServiceRegistry, ToolCallContext
+from backend.app.settings import Settings
 from backend.mcp.read_tools import get_index, read_concept
 from backend.models.context import ContextPage, ContextPageVersion
 from backend.models.workspace import Workspace
@@ -92,10 +93,15 @@ def test_get_index_tool_filters_drafts_by_role(session_factory):
     with session_factory() as session:
         page_ids = dict(session.execute(select(ContextPage.slug, ContextPage.id)).all())
     payload = {"workspace_id": str(wsid)}
-    editor = get_index(payload, _ctx(_actor(wsid, "editor"), session_factory))
+    editor_context = _ctx(_actor(wsid, "editor"), session_factory)
+    origin = "https://wiki.example.test"
+    editor_context.services.settings = Settings(public_base_url=origin)
+    editor = get_index(payload, editor_context)
     viewer = get_index(payload, _ctx(_actor(wsid, "viewer"), session_factory))
 
     assert editor.envelope.result_status == "succeeded"
+    assert "public_base_url" not in editor.model_dump(mode="json")
+    assert origin not in editor.index
     assert format_index_ref("context", page_ids["pub"]) in editor.index
     assert format_index_ref("context", page_ids["wip"]) in editor.index
     assert format_index_ref("context", page_ids["pub"]) in viewer.index

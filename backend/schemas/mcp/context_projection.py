@@ -1,5 +1,6 @@
 """MCP-specific read shapes, independent of REST and retriever identities."""
 
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -54,4 +55,10 @@ class MCPHotConceptEntry(BaseModel):
 
 
 class MCPGuidePayload(GuidePayload):
+    workspace_summary: dict[str, Any] = Field(
+        description=(
+            "Workspace summary for the requested detail level, including "
+            "public_base_url (the server's public origin, or null if unavailable)."
+        ),
+    )
     hot_concepts: list[MCPHotConceptEntry] = Field(default_factory=list)

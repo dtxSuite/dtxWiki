@@ -668,7 +668,7 @@
         "type": "array"
       },
       "page_id": {
-        "description": "Context page UUID or stable_url: /p/<workspace_id>/<page_id> or /p/<page_id> in this workspace.",
+        "description": "Context page UUID or relative /p/<workspace_id>/<page_id> or /p/<page_id> in this workspace.",
         "maxLength": 512,
         "minLength": 1,
         "pattern": "^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|/p/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?:/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})?(?:#[^\\s]*)?)$",
@@ -748,6 +748,11 @@
             "title": "Editing Revision",
             "type": "integer"
           },
+          "link_markdown": {
+            "description": "Copyable Markdown link with a relative path for page bodies.",
+            "title": "Link Markdown",
+            "type": "string"
+          },
           "lint_report": {
             "additionalProperties": true,
             "description": "Save-time fixes and findings for the final stored body.",
@@ -801,6 +806,19 @@
             "title": "Slug",
             "type": "string"
           },
+          "stable_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Absolute browser URL for this page, or null when no valid public base URL is configured.",
+            "title": "Stable Url",
+            "x-wire-explicit": true
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -824,6 +842,8 @@
           }
         },
         "required": [
+          "stable_url",
+          "link_markdown",
           "page_id",
           "version_id",
           "editing_revision",

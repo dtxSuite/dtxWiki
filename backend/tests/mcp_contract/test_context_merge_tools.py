@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 import anyio
 from sqlalchemy import func, select
 
+from backend.app.settings import get_settings
 from backend.mcp.protocol.runner import call_tool_async
 from backend.mcp.router import dispatch
 from backend.models.context import ContextPageVersion
@@ -15,8 +16,9 @@ from backend.models.workspace import Workspace
 
 
 def test_merge_tools_publish_and_recover_the_prepared_result(
-    page_service, mcp_default_actor
+    page_service, mcp_default_actor, monkeypatch
 ):
+    monkeypatch.setattr(get_settings(), "public_base_url", "https://wiki.example.test/")
     actor = mcp_default_actor(actor_id="merge-tools", scopes=("mcp:write",))
     workspace_id = actor.workspace_id
     with page_service.session_factory.begin() as session:
@@ -229,6 +231,12 @@ def test_merge_tools_publish_and_recover_the_prepared_result(
     repeated = call("publish_context_edit", **publish_arguments)
     assert repeated["replayed"] is True
     assert repeated["version_id"] == published["version_id"]
+    stable_url = f"https://wiki.example.test{common['page_id']}"
+    link_markdown = f"[Merge tools]({common['page_id']})"
+    assert published["stable_url"] == repeated["stable_url"] == stable_url
+    assert published["link_markdown"] == repeated["link_markdown"] == link_markdown
+    assert recovered["result"]["stable_url"] == stable_url
+    assert recovered["result"]["link_markdown"] == link_markdown
     with page_service.session_factory() as session:
         stored = session.get(ContextPageVersion, UUID(published["version_id"]))
         assert stored.version_status == "published_snapshot"
