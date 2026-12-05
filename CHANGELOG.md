@@ -1,6 +1,38 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 — 2026-11-21
+
+### Important changes
+
+- Migration `002398e0fcdc` follows the 0.3.1 revision `c3d2e4f601ab`. Upgrade
+  directly from releases before 0.3.1 to preserve the original Context History
+  links. Links lost during a prior 0.3.1 upgrade cannot be recovered. Complete
+  the migration against a live database before running `dtxwiki migrate-data`.
+- Back up the database, Library files, Context repositories, and configuration
+  together. To roll back, restore that backup with the previous dtxWiki version.
+  Downgrading the schema to `c3d2e4f601ab` removes preserved History links.
+- MCP tool contract revision 31 follows revision 30 in 0.3.1. Refresh cached
+  `tools/list` results and result schemas. Version projections add
+  `closed_reason`. In `list_changes`, `history_merge_parent_version_ids` lists
+  additional History parents, and `prior_version_id` may report the preserved
+  previous version for clients with draft access.
+
+### Features
+
+- **context**: improve draft publishing and conflict resolution ([#147](https://github.com/dtxSuite/dtxWiki/pull/147))
+  - Compare, merge, review, and publish drafts from one version bar. Resolve
+    overlapping edits in the side-by-side editor.
+  - REST publishing accepts `expected_review_item_id` and returns
+    `context_review_changed` on a mismatch. Diffs with `baseline=publish_result`
+    include `merge_kind`, `published_version_id`, and `editing_revision`.
+- **tree**: show favorites above the full tree ([#145](https://github.com/dtxSuite/dtxWiki/pull/145))
+  - Favorites keep their folder hierarchy in a collapsible section.
+- **release**: generate PR-linked notes and finalize MCP revisions ([#144](https://github.com/dtxSuite/dtxWiki/pull/144))
+
+### Fixes
+
+- **context**: preserve version history across v0.3 upgrades ([#148](https://github.com/dtxSuite/dtxWiki/pull/148))
+  - Fix rendering failures in long Context histories.
 
 ## 0.3.1 — 2026-11-20
 

@@ -709,6 +709,23 @@
             "title": "Actor Type",
             "type": "string"
           },
+          "closed_reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "discarded",
+                  "merged",
+                  "rejected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Closed Reason"
+          },
           "created_at": {
             "anyOf": [
               {
@@ -733,6 +750,14 @@
             ],
             "default": null,
             "title": "Graph Status"
+          },
+          "history_merge_parent_version_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "History Merge Parent Version Ids",
+            "type": "array"
           },
           "history_status": {
             "anyOf": [

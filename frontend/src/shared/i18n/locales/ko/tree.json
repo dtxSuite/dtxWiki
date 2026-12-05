@@ -147,6 +147,8 @@
     "previewEmpty": "인덱스 항목이 없습니다."
   },
   "favorite": {
+    "group": "즐겨찾기",
+    "all": "전체",
     "add": "내 즐겨찾기에 추가",
     "remove": "내 즐겨찾기에서 해제",
     "mine": "내 즐겨찾기",
@@ -156,7 +158,7 @@
     "normal": "일반",
     "recent": "최근 변경",
     "pending": "리뷰 대기",
-    "changesRequested": "수정 요청",
+    "changesRequested": "변경 요청",
     "noReviewTime": "리뷰 요청 시각 없음",
     "noContentTime": "내용 변경 시각 없음",
     "reviewTime": "리뷰 요청 {{time}}",

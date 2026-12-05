@@ -338,9 +338,9 @@ test.describe("TreeRail document states and personal favorites", () => {
       await focusedRow.click();
       await page.waitForURL(workspaceUrl(workspace.id, `context/pages/${reviewFavorite.id}`));
       // Editors read the published body by default; the submitted successor is
-      // announced as an open draft instead of replacing the body.
+      // announced in the version bar instead of replacing the body.
       await expect(page.getByText("Published TreeRail marker acceptance fixture.")).toBeVisible();
-      await expect(page.locator(".context-draft-list summary")).toHaveText("1 open draft");
+      await expect(page.getByRole("region", { name: "Version" })).toContainText("1 open draft");
       await openRail(page, viewport.width);
       await expect(focusedRow).toHaveClass(/\bactive\b/);
       await expect(focusedRow.locator(".tree-row-favorite")).toBeVisible();
@@ -654,8 +654,14 @@ async function openRail(page: Page, width: number) {
   return rail;
 }
 
+// The full tree, not the favorites tree above it that repeats favorite rows
+// and their folders.
+function fullTree(rail: Locator) {
+  return rail.locator(".tree-rail-body > .tree-list");
+}
+
 function treeRow(rail: Locator, targetId: string) {
-  return rail.locator(`.tree-row[data-target-id="${targetId}"]`);
+  return fullTree(rail).locator(`.tree-row[data-target-id="${targetId}"]`);
 }
 
 async function expandAncestors(rail: Locator, nodes: TreeNode[], targetId: string) {
@@ -669,7 +675,7 @@ async function expandAncestors(rail: Locator, nodes: TreeNode[], targetId: strin
     ancestors.unshift(parent);
   }
   for (const ancestor of ancestors) {
-    const row = rail.locator(`.tree-row[data-node-id="${ancestor.id}"]`);
+    const row = fullTree(rail).locator(`.tree-row[data-node-id="${ancestor.id}"]`);
     // Section roots are intentionally hidden by the shared rail.
     if (await row.count() && await row.getAttribute("aria-expanded") === "false") {
       await row.locator(".tree-row-chevron").click();

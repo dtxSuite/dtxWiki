@@ -78,12 +78,20 @@ from backend.services.actor_visible_read import (
     agent_version_is_visible,
     change_set_visible,
     context_page_visible,
+    context_parent_id_projection,
     context_parent_projection,
     context_version_is_visible,
     library_item_visible,
 )
+from backend.services.context_draft_workflow import (
+    history_merge_parent_ids,
+    history_parent_overrides,
+)
 from backend.services.context_drafts import project_context_draft, project_open_drafts
-from backend.services.context_lifecycle import project_context_version
+from backend.services.context_lifecycle import (
+    context_closed_reasons,
+    project_context_version,
+)
 from backend.services.context_link_targets import (
     context_link_targets,
     legacy_wikilink_targets,
@@ -91,12 +99,10 @@ from backend.services.context_link_targets import (
 )
 from backend.services.context_links import format_stable_url
 from backend.services.context_review_disposition import (
-    OPEN_CONTEXT_REVIEW_STATUSES,
     context_version_review_disposition,
     context_version_review_metadata,
-    select_context_version_reviews,
+    shown_context_draft_review,
 )
-from backend.services.context_version_refs import context_version_ref
 from backend.services.context_visibility import (
     visible_context_version_expression,
     visible_context_version_id,
@@ -1014,22 +1020,7 @@ class DomainReadService:
                 and version is not None
                 and version.version_status == "draft"
             ):
-                review_query = select_context_version_reviews(
-                    workspace_id,
-                    {page.id},
-                    review_type=None,
-                    conditions=(
-                        ReviewItem.status.in_(OPEN_CONTEXT_REVIEW_STATUSES),
-                        ChangeOperation.diff_ref == context_version_ref(version.id),
-                    ),
-                )
-                review_item = session.execute(
-                    review_query.with_only_columns(
-                        ReviewItem.id, ReviewItem.status, ReviewItem.risk_level
-                    )
-                    .order_by(ReviewItem.created_at.desc(), ReviewItem.id.desc())
-                    .limit(1)
-                ).first()
+                review_item = shown_context_draft_review(session, page, version)
             if review_item is not None:
                 pending_review = PendingReviewInfo(
                     review_item_id=review_item.id,
@@ -1661,6 +1652,11 @@ class DomainReadService:
     ) -> ListChangesPayload:
         if not actor_can_read_audit_records(actor):
             raise ReadNotFoundError("target not found")
+        # History checks the page's whole lineage, then reads each listed
+        # version's parents. Keep fresh read sessions on one snapshot so both
+        # see the same ancestry; callers already in a transaction keep theirs.
+        if not session.in_transaction():
+            acquire_consistent_read_snapshot(session)
         self._require_visible_history_target(
             session=session,
             workspace_id=workspace_id,
@@ -2299,6 +2295,7 @@ class DomainReadService:
                 session, version, workspace_id=page.workspace_id
             ),
             history_status=projection.history_status,
+            closed_reason=context_closed_reasons(session, (version,)).get(version.id),
             graph_status=projection.graph_status,
             parent_version_id=visible_parent_id,
             parent_version_ids=DomainReadService._visible_parent_ids(
@@ -2509,10 +2506,23 @@ class DomainReadService:
         versions: list[ContextPageVersion],
         actor: ActorContext | None,
     ) -> list[VersionEntry]:
+        if not versions:
+            return []
+
+        expose_draft_state = actor_can_read_drafts(actor)
+        # Saved v0.2 parents run through drafts. Actors who cannot read drafts
+        # keep the Git ancestry of the versions they can read.
+        history_parents = (
+            history_parent_overrides(session, page) if expose_draft_state else {}
+        )
         parent_ids = {
-            version.parent_version_id
+            parent_id
             for version in versions
-            if version.parent_version_id is not None
+            for parent_id in (
+                version.parent_version_id,
+                history_parents.get(version.id, (None,))[0],
+            )
+            if parent_id is not None
         }
         parents_by_id = (
             {
@@ -2521,7 +2531,10 @@ class DomainReadService:
                     select_in_workspace(
                         ContextPageVersion,
                         workspace_id=page.workspace_id,
-                        conditions=(ContextPageVersion.id.in_(parent_ids),),
+                        conditions=(
+                            ContextPageVersion.page_id == page.id,
+                            ContextPageVersion.id.in_(parent_ids),
+                        ),
                     )
                 )
             }
@@ -2538,8 +2551,15 @@ class DomainReadService:
         }
         actor_names = resolve_actor_display_names(session, missing_actor_keys)
         visible_head_id = visible_context_version_id(page, actor)[0]
-        expose_draft_state = actor_can_read_drafts(actor)
 
+        closed_reasons = context_closed_reasons(
+            session,
+            versions,
+            dispositions={
+                version.id: review_metadata[version.id].disposition
+                for version in versions
+            },
+        )
         entries: list[VersionEntry] = []
         for version in versions:
             prior_relation, visible_parent_id = context_parent_projection(
@@ -2547,6 +2567,16 @@ class DomainReadService:
                 parents_by_id.get(version.parent_version_id),
                 actor,
             )
+            visible_prior_id = visible_parent_id
+            saved = history_parents.get(version.id)
+            if saved is not None:
+                prior_relation, visible_prior_id = context_parent_id_projection(
+                    page.id,
+                    saved[0],
+                    parents_by_id.get(saved[0]),
+                    actor,
+                )
+            git_parent_ids = self._visible_parent_ids(session, version, actor)
             projection = project_context_version(
                 page,
                 version,
@@ -2560,17 +2590,19 @@ class DomainReadService:
                     version_status=version.version_status,
                     review_disposition=review_metadata[version.id].disposition,
                     history_status=projection.history_status,
+                    closed_reason=closed_reasons.get(version.id),
                     graph_status=projection.graph_status,
                     actor_type=version.actor_type,
                     actor_display_name=version.actor_display_name
                     or actor_names[(version.actor_type, version.actor_id)],
                     created_at=version.created_at,
                     parent_version_id=visible_parent_id,
-                    parent_version_ids=self._visible_parent_ids(
-                        session, version, actor
-                    ),
-                    prior_version_id=visible_parent_id,
+                    parent_version_ids=git_parent_ids,
+                    prior_version_id=visible_prior_id,
                     prior_relation=prior_relation,
+                    history_merge_parent_version_ids=history_merge_parent_ids(
+                        git_parent_ids, version.parent_version_id, saved
+                    ),
                     actor_id=version.actor_id,
                     is_current=(projection.is_visible_head),
                     is_current_published=(
