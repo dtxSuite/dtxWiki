@@ -2798,7 +2798,7 @@ describe("PageEditor", () => {
       init?.method === "POST" && String(request).endsWith(suffix)).map(([, init]) => JSON.parse(String(init?.body)));
     // What is written is the merge that was shown, not one read again at the click.
     expect(bodies("/merge-preview").filter((body) => body.commit_version_id === "v3")).toEqual([
-      expect.objectContaining({ version_id: "v5", commit_version_id: "v3" })]);
+      expect.objectContaining({ version_id: "v5", commit_version_id: "v3", purpose: "bring_in" })]);
     expect(bodies("/bring-in")).toEqual([expect.objectContaining({ version_id: "v5", commit_version_id: "v3",
       expected_editing_revision: 1, result_hash: "c".repeat(64) })]);
   });

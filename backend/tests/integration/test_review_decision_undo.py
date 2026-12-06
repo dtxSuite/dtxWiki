@@ -10,6 +10,7 @@ from backend.models.lint import LintFinding, LintRun
 from backend.models.review import ReviewDecision, ReviewItem
 from backend.schemas.context_write import ReviewDecisionRequest
 from backend.schemas.mcp.read_tools import WhatChangedEntryModel
+from backend.services.context_draft_workflow import set_parents
 from backend.services.context_version_storage import verify_context_storage
 from backend.services.read_errors import (
     ReviewDecisionUndoUnavailableError,
@@ -29,6 +30,7 @@ from backend.tests.integration.test_context_review_publish import (
     _start_draft,
     _write,
 )
+from backend.utils.content_hash import content_hash
 
 
 def _undo(session, workspace_id, review_id, decision_id, *, user=ACTOR_UUID):
@@ -355,6 +357,38 @@ def test_undo_requires_the_unchanged_result_of_a_recorded_decision(session_facto
         )
         with pytest.raises(ReviewDecisionUndoUnavailableError):
             _undo(session, workspace.id, draft.review_item_id, decision_id)
+
+        # A draft opened before this approval mutates only its parent edges on
+        # bring-in. The generic newer-version check cannot detect this write.
+        workspace, previous, to_publish = _published_page_with_draft(
+            session, "Undo ancestry"
+        )
+        page = session.get(ContextPage, previous.page_id)
+        earlier_draft = ContextPageVersion(
+            workspace_id=workspace.id,
+            page_id=page.id,
+            version_no=3,
+            parent_version_id=page.current_published_version_id,
+            version_status="draft",
+            body_md="# Earlier draft\n",
+            content_hash=content_hash("# Earlier draft\n"),
+            actor_type="human",
+            created_by_actor_kind="human",
+            created_by_actor_id=str(ACTOR_UUID),
+        )
+        session.add(earlier_draft)
+        session.flush()
+        published_in_review = _approve(session, workspace.id, to_publish.review_item_id)
+        assert published_in_review.undo.available
+        set_parents(
+            session,
+            earlier_draft,
+            (earlier_draft.parent_version_id, page.current_published_version_id),
+        )
+        blocked = _detail(session, workspace.id, to_publish.review_item_id).undo
+        assert (blocked.available, blocked.reason_code) == (False, "later_changes")
+        with pytest.raises(ReviewDecisionUndoUnavailableError):
+            _undo(session, workspace.id, to_publish.review_item_id, blocked.decision_id)
 
         # A decision recorded before undo existed explains why undo is
         # unavailable, without a substitute recovery path.

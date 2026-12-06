@@ -25,7 +25,11 @@ from backend.schemas.context_drafts import (
     OpenDrafts,
 )
 from backend.schemas.context_ingress import ContextPageType
-from backend.schemas.context_merge import CONTENT_HASH_PATTERN, ContextMergeCandidate
+from backend.schemas.context_merge import (
+    CONTENT_HASH_PATTERN,
+    ContextMergeCandidate,
+    ContextMergeReferenceLimit,
+)
 from backend.schemas.document_reference import ReferenceView
 from backend.schemas.edit_receipt import EditReceipt
 from backend.schemas.input_policy import InputRequest
@@ -804,6 +808,8 @@ class ContextMergePreviewData(BaseModel):
         )
     )
     sides: ContextMergeSides | None
+    reference_limit: ContextMergeReferenceLimit | None = None
+    result_references: list[ReferenceView] | None = None
 
     model_config = ConfigDict(extra="forbid")
 
@@ -911,6 +917,13 @@ class ContextMergePreviewRequest(BaseModel):
     version_id: UUID
     # Omitted: the current published version, as publication merges it.
     commit_version_id: UUID | None = None
+    purpose: Literal["publish", "bring_in"] | None = Field(
+        default=None,
+        description=(
+            "Selects the reference preview. Defaults to bring_in when "
+            "commit_version_id is set and publish otherwise."
+        ),
+    )
     on_conflict: Literal["keep_both", "latest"] | None = None
     body_md: str | None = Field(default=None, max_length=BODY_MD_MAX_LENGTH)
     page_metadata: dict[str, Any] | None = None

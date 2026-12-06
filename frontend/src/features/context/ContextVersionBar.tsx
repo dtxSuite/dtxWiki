@@ -34,6 +34,7 @@ import { formatVersionTimestamp } from "../../shared/lib/datetime";
 import { readReviewDraft, reviewDraftKey, writeReviewDraft } from "../../shared/lib/reviewDraftStorage";
 import { contextEditHref, workspacePath } from "../../shared/lib/workspaceRoutes";
 import { mergeOverlapCount } from "../pages/contextMerge";
+import { formatContextMergeReferenceLimit, mergeErrorMessage } from "../pages/contextMergeReferenceLimit";
 import { MarkdownView } from "../pages/MarkdownView";
 import { useContextMerge } from "../pages/useContextMerge";
 
@@ -204,7 +205,7 @@ export function ContextVersionBar({
   // refused write. Approval and publication send this exact preview.
   const [previewReload, setPreviewReload] = useState(0);
   const previewKey = draftVersionId
-    ? `${workspaceId}:${detail.id}:${draftVersionId}:${detail.editing_revision ?? ""}:${publishedId ?? ""}:${previewReload}`
+    ? `${workspaceId}:${detail.id}:${draftVersionId}:${detail.editing_revision ?? ""}:${detail.references_hash ?? ""}:${publishedId ?? ""}:${previewReload}`
     : null;
   const [preview, setPreview] = useState<PreviewState | null>(null);
   useEffect(() => {
@@ -279,7 +280,7 @@ export function ContextVersionBar({
       setBlockedByFormat(true);
       return;
     }
-    setNotice(apiErrorMessage(error, fallback));
+    setNotice(mergeErrorMessage(error, fallback));
   }
   function begin(next: Busy) {
     setBusy(next);
@@ -451,7 +452,8 @@ export function ContextVersionBar({
   const viewedIsMine = draftItems.find((item) => item.version_id === draftVersionId)?.is_mine ?? false;
   const behind = draft?.is_behind === true && Boolean(publishedId);
   const conflictCount = shownPreview?.kind === "conflict" ? mergeOverlapCount(shownPreview) : 0;
-  const ready = Boolean(shownPreview && previewMatchesScreen);
+  const referenceLimit = shownPreview?.reference_limit;
+  const ready = Boolean(shownPreview && previewMatchesScreen && !referenceLimit);
   const publishLabel = openReview ? t("versionBar.approvePublish") : t("versionBar.publish");
 
   return (
@@ -616,11 +618,15 @@ export function ContextVersionBar({
           <span>{t("versionBar.mergeAutomatic")}</span>
           <details>
             <summary>{t("versionBar.mergeShowResult")}</summary>
-            <MarkdownView body={shownPreview.result.body_md} workspaceId={workspaceId} />
+            <MarkdownView body={shownPreview.result.body_md} references={shownPreview.result_references ?? undefined} workspaceId={workspaceId} />
           </details>
         </div>
       ) : null}
-      {draft && conflictCount > 0 ? (
+      {draft && referenceLimit ? (
+        <p className="context-version-merge is-conflict" role="status">
+          {formatContextMergeReferenceLimit(t, referenceLimit)}
+        </p>
+      ) : draft && conflictCount > 0 ? (
         <p className="context-version-merge is-conflict" role="status">
           {t("versionBar.mergeConflict", { count: conflictCount })}
         </p>

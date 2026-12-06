@@ -166,6 +166,7 @@ import {
 import { normalizeSlugInput, slugify } from "../../shared/text/slug";
 import { ContextMediaManagerDialog } from "./ContextMediaManagerDialog";
 import { mergeOverlapCount, resolvedMergeResult } from "./contextMerge";
+import { ContextMergeReferenceLimitError, formatContextMergeReferenceLimit, mergeErrorMessage } from "./contextMergeReferenceLimit";
 import { useContextMerge } from "./useContextMerge";
 import { EditorActionBar } from "./EditorActionBar";
 import {
@@ -511,6 +512,7 @@ export function PageEditor({
   autosaveCheckpointMs = AUTOSAVE_CHECKPOINT_MS,
 }: PageEditorProps) {
   const { i18n, t } = useTranslation("pages");
+  const { t: tContext } = useTranslation("context");
   const { user: authUser } = useAuth();
   const actorId = authUser?.user_id ?? null;
   const translationRef = useRef(t);
@@ -859,6 +861,10 @@ export function PageEditor({
       ...target,
       loadPreview: async () => {
         const fresh = await previewPageMerge(workspace, id, versionId, { signal: options.signal });
+        if (fresh.reference_limit) {
+          setEditorMergePreview({ key: "refused", value: fresh });
+          return fresh;
+        }
         if (fresh.kind !== "fast_forward" && (!shown || shown.kind !== fresh.kind
           || (shown.published_version_id ?? null) !== (fresh.published_version_id ?? null))) {
           setEditorMergePreview({ key: "refused", value: fresh });
@@ -1592,7 +1598,7 @@ export function PageEditor({
   // What Publish would write while the draft is saved: the draft itself, or
   // its merge with a published version that moved on. Shown beside Publish.
   const editorMergeKey = workspaceId && page && page.version_status === "draft" && saveState === "clean"
-    ? `${workspaceId}:${page.id}:${page.version_id}:${page.editing_revision}:${page.current_published_version_id ?? ""}:${editorMergeReload}`
+    ? `${workspaceId}:${page.id}:${page.version_id}:${page.editing_revision}:${page.references_hash ?? ""}:${page.current_published_version_id ?? ""}:${editorMergeReload}`
     : null;
   useEffect(() => {
     if (!editorMergeKey || !workspaceId || !page) return;
@@ -1848,7 +1854,7 @@ export function PageEditor({
       : null;
   const startMergeKey = startMergeTarget && workspaceId && page
     ? JSON.stringify([workspaceId, page.id, startMergeTarget.draftVersionId, startMergeTarget.commitVersionId,
-      startMergeReload])
+      page.references_hash, startMergeReload])
     : null;
   useEffect(() => {
     if (!startMergeKey) {
@@ -1858,7 +1864,7 @@ export function PageEditor({
     const [workspace, pageId, draftVersionId, commitVersionId] = JSON.parse(startMergeKey) as string[];
     let current = true;
     setStartMergePreview({ key: startMergeKey, status: "loading" });
-    previewPageMerge(workspace, pageId, draftVersionId, { commitVersionId }).then(
+    previewPageMerge(workspace, pageId, draftVersionId, { commitVersionId, purpose: "bring_in" }).then(
       (value) => { if (current) setStartMergePreview({ key: startMergeKey, status: "ready", value }); },
       () => { if (current) setStartMergePreview({ key: startMergeKey, status: "error" }); },
     );
@@ -1866,6 +1872,7 @@ export function PageEditor({
   }, [startMergeKey]);
   const shownStartMerge = startMergePreview?.key === startMergeKey ? startMergePreview : null;
   const startMergeReady = shownStartMerge?.status === "ready" ? shownStartMerge.value ?? null : null;
+  const startMergeReferenceLimit = startMergeReady?.reference_limit;
   const startMergeView = shownStartMerge?.status === "error" ? (
     <div>
       {t("editor.startOfferLoadError")}{" "}
@@ -1873,13 +1880,16 @@ export function PageEditor({
         {t("context:versionBar.mergeRetry")}
       </button>
     </div>
+  ) : startMergeReferenceLimit ? (
+    <div>{formatContextMergeReferenceLimit(tContext, startMergeReferenceLimit)}</div>
   ) : startMergeReady?.kind === "conflict" ? (
     <div>{t("editor.startOfferConflict", { count: mergeOverlapCount(startMergeReady) })}</div>
   ) : startMergeReady?.result ? (
     <div className="editor-merge-result">
       <details>
         <summary>{t("context:versionBar.mergeShowResult")}</summary>
-        <MarkdownView body={startMergeReady.result.body_md} workspaceId={workspaceId ?? undefined} />
+        <MarkdownView body={startMergeReady.result.body_md} references={startMergeReady.result_references ?? undefined}
+          workspaceId={workspaceId ?? undefined} />
       </details>
     </div>
   ) : null;
@@ -3765,6 +3775,11 @@ export function PageEditor({
       }
       if (!isCurrentSaveRequest(requestId, saveRequestIdRef)) return;
       if (!isEditorMountedRef.current) return;
+      if (exc instanceof ContextMergeReferenceLimitError
+        || (exc instanceof ApiError && exc.body.error_code === "reference_limit_exceeded")) {
+        setStatus(mergeErrorMessage(exc, t("editor.saveFailed")));
+        return;
+      }
       if (
         exc instanceof ContextMergePreviewChanged ||
         (exc instanceof ApiError && exc.status === 409 && exc.body.error_code === "context_review_changed")
@@ -4194,7 +4209,7 @@ export function PageEditor({
         ? merge.runMergeWrite({ ...target, preview, write })
         : merge.runMergeWrite({
           ...target,
-          loadPreview: () => previewPageMerge(requestWorkspaceId, pageId, draftVersionId, { commitVersionId }),
+          loadPreview: () => previewPageMerge(requestWorkspaceId, pageId, draftVersionId, { commitVersionId, purpose: "bring_in" }),
           write,
         }));
       if (!isEditorMountedRef.current || workspaceIdRef.current !== requestWorkspaceId ||
@@ -4226,7 +4241,7 @@ export function PageEditor({
       setStatus(t("editor.startMerged"));
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) {
-        setStatus(apiErrorMessage(error, t("editor.saveFailed")));
+        setStatus(mergeErrorMessage(error, t("editor.saveFailed")));
       }
       // Nothing was merged: the question stays, with the merge read again.
       if (fromConflict) setConflict({ kind: "slot", draftVersionId, commitVersionId });
@@ -6114,13 +6129,16 @@ export function PageEditor({
         </header>
         )}
         {status ? <StatusBanner tone="warning">{status}</StatusBanner> : null}
-        {shownEditorMerge?.kind === "automatic_merge" && shownEditorMerge.result ? (
+        {shownEditorMerge?.reference_limit ? (
+          <StatusBanner tone="warning">{formatContextMergeReferenceLimit(tContext, shownEditorMerge.reference_limit)}</StatusBanner>
+        ) : shownEditorMerge?.kind === "automatic_merge" && shownEditorMerge.result ? (
           <StatusBanner tone="info">
             <div className="editor-merge-result">
               <span>{t("context:versionBar.mergeAutomatic")}</span>
               <details>
                 <summary>{t("context:versionBar.mergeShowResult")}</summary>
-                <MarkdownView body={shownEditorMerge.result.body_md} workspaceId={workspaceId ?? undefined} />
+                <MarkdownView body={shownEditorMerge.result.body_md} references={shownEditorMerge.result_references ?? undefined}
+                  workspaceId={workspaceId ?? undefined} />
               </details>
             </div>
           </StatusBanner>
@@ -6181,7 +6199,7 @@ export function PageEditor({
               <span className="banner-actions">
                 <button
                   className="inline-action"
-                  disabled={isSaving || resolvingClosed || !startMergeReady}
+                  disabled={isSaving || resolvingClosed || !startMergeReady || startMergeReferenceLimit != null}
                   onClick={() => startMergeReady && void bringStartIntoSharedDraft(page.version_id,
                     startOffer.commitVersionId, { fromConflict: false, preview: startMergeReady })}
                   type="button"
@@ -6214,7 +6232,7 @@ export function PageEditor({
                   <>
                     <button
                       className="inline-action"
-                      disabled={isSaving || resolvingClosed || (conflict.kind === "slot" && !startMergeReady)}
+                      disabled={isSaving || resolvingClosed || (conflict.kind === "slot" && (!startMergeReady || startMergeReferenceLimit != null))}
                       onClick={() => void (conflict.kind === "slot"
                         ? startMergeReady && bringStartIntoSharedDraft(conflict.draftVersionId, conflict.commitVersionId,
                           { fromConflict: true, preview: startMergeReady })

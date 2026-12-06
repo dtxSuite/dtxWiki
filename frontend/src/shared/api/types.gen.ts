@@ -6244,6 +6244,7 @@ export interface components {
              */
             offset_unit: "unicode_code_points";
             page_metadata: components["schemas"]["ContextMergeMetadata"];
+            reference_limit?: components["schemas"]["ContextMergeReferenceLimit"] | null;
             /** Result Hash */
             result_hash: string;
         };
@@ -6356,12 +6357,15 @@ export interface components {
             parent_version_ids: string[];
             /** Published Version Id */
             published_version_id: string | null;
+            reference_limit?: components["schemas"]["ContextMergeReferenceLimit"] | null;
             /**
              * References Hash
              * @description Document references hash of version_id.
              */
             references_hash: string;
             result: components["schemas"]["ContextMergeCandidate"] | null;
+            /** Result References */
+            result_references?: components["schemas"]["ReferenceView"][] | null;
             sides: components["schemas"]["ContextMergeSides"] | null;
             /** Target Version Id */
             target_version_id: string | null;
@@ -6384,6 +6388,11 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /**
+             * Purpose
+             * @description Selects the reference preview. Defaults to bring_in when commit_version_id is set and publish otherwise.
+             */
+            purpose?: ("publish" | "bring_in") | null;
+            /**
              * Version Id
              * Format: uuid
              */
@@ -6393,6 +6402,16 @@ export interface components {
         ContextMergePreviewResponse: {
             data: components["schemas"]["ContextMergePreviewData"];
             envelope?: components["schemas"]["RESTResultEnvelope"];
+        };
+        /**
+         * ContextMergeReferenceLimit
+         * @description The merged result cites more documents than one page may hold.
+         */
+        ContextMergeReferenceLimit: {
+            /** Count */
+            count: number;
+            /** Limit */
+            limit: number;
         };
         /** ContextMergeSide */
         ContextMergeSide: {

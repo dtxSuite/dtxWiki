@@ -19,6 +19,14 @@
   return the version they changed. REST autosave and begin-edit no longer
   accept `new_draft_key`, and Context page responses omit
   `preserved_as_alternative`.
+- Context merge previews for publication, approval, and bring-in show the
+  resulting references. Each document has one entry. A change to an entry
+  takes precedence over an unchanged entry, and the later save decides when
+  both versions change it. A result with more than 500 unique references
+  reports `reference_limit` in the preview and refuses the write with
+  `reference_limit_exceeded`.
+- Review approval can be undone only while no other version descends from
+  its published version.
 - The MCP tool contract adds the Ask warnings `llm_composer_retryable`,
   `llm_answer_incomplete` and `llm_answer_refused`, and each `open_drafts` item
   and `list_context_drafts` item adds the draft's `version_no`. Refresh cached

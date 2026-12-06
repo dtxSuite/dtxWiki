@@ -184,6 +184,23 @@
         "default": null,
         "description": "Edits to preview with body_md; publish both unchanged as result_body_md and result_page_metadata."
       },
+      "purpose": {
+        "anyOf": [
+          {
+            "enum": [
+              "publish",
+              "bring_in"
+            ],
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Selects the reference preview. Defaults to bring_in when commit_version_id is set and publish otherwise.",
+        "title": "Purpose"
+      },
       "version_id": {
         "description": "The draft to preview, merge into or publish.",
         "format": "uuid",
@@ -247,6 +264,17 @@
           },
           "page_metadata": {
             "$ref": "#/$defs/ContextMergeMetadata"
+          },
+          "reference_limit": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ContextMergeReferenceLimit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "result_hash": {
             "pattern": "^[a-f0-9]{64}$",
@@ -350,6 +378,26 @@
           "placement_parent_node_id"
         ],
         "title": "ContextMergeMetadata",
+        "type": "object"
+      },
+      "ContextMergeReferenceLimit": {
+        "additionalProperties": false,
+        "description": "The merged result cites more documents than one page may hold.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "limit"
+        ],
+        "title": "ContextMergeReferenceLimit",
         "type": "object"
       },
       "EnvelopeWarning": {
@@ -844,6 +892,17 @@
             "title": "Published Version Id",
             "x-wire-explicit": true
           },
+          "reference_limit": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ContextMergeReferenceLimit"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "result": {
             "anyOf": [
               {
@@ -854,6 +913,21 @@
               }
             ],
             "x-wire-explicit": true
+          },
+          "result_references": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/ReferenceView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Result References"
           },
           "version_id": {
             "format": "uuid",
@@ -875,6 +949,174 @@
           "offset_unit"
         ],
         "title": "PreviewContextMergeResult",
+        "type": "object"
+      },
+      "ReferenceOccurrence": {
+        "properties": {
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "href": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Href"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "href",
+          "start",
+          "end"
+        ],
+        "title": "ReferenceOccurrence",
+        "type": "object"
+      },
+      "ReferenceView": {
+        "properties": {
+          "href": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Href"
+          },
+          "inline_count": {
+            "default": 0,
+            "title": "Inline Count",
+            "type": "integer"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Location"
+          },
+          "location_warning": {
+            "anyOf": [
+              {
+                "const": "fragment_unavailable",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Location Warning"
+          },
+          "metadata_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Metadata Id"
+          },
+          "metadata_present": {
+            "default": false,
+            "title": "Metadata Present",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Note"
+          },
+          "number": {
+            "title": "Number",
+            "type": "integer"
+          },
+          "occurrences": {
+            "items": {
+              "$ref": "#/$defs/ReferenceOccurrence"
+            },
+            "title": "Occurrences",
+            "type": "array"
+          },
+          "state": {
+            "enum": [
+              "available",
+              "unavailable",
+              "unpublished",
+              "deleted"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          },
+          "target_kind": {
+            "enum": [
+              "context_page",
+              "library_item",
+              "agent_page"
+            ],
+            "title": "Target Kind",
+            "type": "string"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          }
+        },
+        "required": [
+          "target_kind",
+          "target_id",
+          "number",
+          "state"
+        ],
+        "title": "ReferenceView",
         "type": "object"
       },
       "TextMatchCandidate": {

@@ -196,12 +196,32 @@ def test_merge_tools_publish_and_recover_the_prepared_result(
             "idempotency_key": "merge-foreign",
         },
     )
-    final_body = preview["result"]["body_md"].replace(
-        "Middle paragraph.", "Prepared final result."
+    missing_citation = f"@cite{{/p/{workspace_id}/{uuid4()}}}"
+    final_body = (
+        preview["result"]["body_md"].replace(
+            "Middle paragraph.", "Prepared final result."
+        )
+        + f"\n\n{missing_citation}\n"
     )
     metadata = {"tags": ["merge-result"]}
+    edited_preview_args = {
+        "body_md": final_body,
+        "page_metadata": metadata,
+        "commit_version_id": preview["published_version_id"],
+    }
     final_preview = call(
-        "preview_context_merge", body_md=final_body, page_metadata=metadata
+        "preview_context_merge", purpose="publish", **edited_preview_args
+    )
+    # The pinned current head can also be the bring-in target. Choosing the
+    # publication list omits the unresolved marker without changing the seal.
+    bring_preview = call("preview_context_merge", **edited_preview_args)
+    assert [row["state"] for row in final_preview["result_references"]] == ["available"]
+    assert [row["state"] for row in bring_preview["result_references"]] == [
+        "unavailable",
+        "available",
+    ]
+    assert (
+        final_preview["result"]["result_hash"] == bring_preview["result"]["result_hash"]
     )
     publish_arguments = {
         "expected_editing_revision": final_preview["editing_revision"],
@@ -241,6 +261,7 @@ def test_merge_tools_publish_and_recover_the_prepared_result(
         stored = session.get(ContextPageVersion, UUID(published["version_id"]))
         assert stored.version_status == "published_snapshot"
         assert "Prepared final result." in stored.body_md
+        assert missing_citation in stored.body_md
         assert stored.page_metadata["tags"] == ["merge-result"]
         assert stored.parent_version_id == seed.version_id
         from backend.services.document_references import read_document_references

@@ -56,7 +56,7 @@ def test_reference_command_keeps_metadata_cas_receipt_and_trace_atomic(
     # This replaces the removed recommender integration cases. One DB lifecycle
     # is required to observe the command's shared metadata/revision/receipt
     # transaction; a parser or mock cannot prove partial-write rollback.
-    pages = PageService(session_factory)
+    pages = PageService(session_factory, actor_context=ACTOR)
     cite_command = partial(CitationService().cite, page_service=pages)
 
     def version(page, number, status, *, parent=None):
@@ -471,8 +471,37 @@ def test_reference_command_keeps_metadata_cas_receipt_and_trace_atomic(
     seed = publish(begin())
     sources = [seed.version_id, owner.version_id]
     left, right = begin(sources), begin(sources)
-    left, right = cite(left, target_a), cite(right, target_b)
+    left = cite(left, target_a, "Publication note")
+    right = cite(right, target_b)
     publish(left)
+
+    # Each input fits the cap independently. Applying the union must refuse
+    # without changing the publication or consuming the editing draft.
+    with monkeypatch.context() as limits:
+        limits.setattr(document_references, "MAX_DOCUMENT_REFERENCES", 1)
+        blocked = pages.preview_context_merge(owner.id, right.version_id, ws_id)
+        assert blocked["reference_limit"] == {"count": 2, "limit": 1}
+        assert blocked["result"] is None and blocked["result_references"] is None
+        with pytest.raises(ReadValidationError) as error:
+            pages.publish_draft(
+                page_id=owner.id,
+                version_id=right.version_id,
+                reason="would exceed the bibliography cap",
+                publish_despite_findings=False,
+                actor_kind="human",
+                actor_id=ACTOR.actor_id,
+                actor_provenance="browser_session",
+            )
+        assert error.value.error_code == "reference_limit_exceeded"
+
+    # Both versions changed A. Its later note wins and the preview shows the
+    # same union the publication stores.
+    right = cite(right, target_a, "Later note")
+    preview = pages.preview_context_merge(owner.id, right.version_id, ws_id)
+    assert {row["target_id"]: row["note"] for row in preview["result_references"]} == {
+        str(target_a.id): "Later note",
+        str(target_b.id): None,
+    }
     merged = publish(right)
     with session_factory() as session:
         rows = read_document_references(
@@ -481,6 +510,9 @@ def test_reference_command_keeps_metadata_cas_receipt_and_trace_atomic(
             actor=ACTOR,
         )
         assert {row.target_id for row in rows} == {target_a.id, target_b.id}
+        assert next(row.note for row in rows if row.target_id == target_a.id) == (
+            "Later note"
+        )
     continued = cite(begin(right.version_id), target_b, "note from the second parent")
     brought = pages.bring_in_context_version(
         owner.id,

@@ -1,8 +1,13 @@
 """Internal read-only approval snapshot shared by preview and execution."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
+
+if TYPE_CHECKING:
+    from backend.schemas.context_write import ReviewDecisionRequest
 
 APPROVAL_UNAVAILABLE_REASONS = {
     "review_resolved": "This review has already been resolved.",
@@ -38,3 +43,4 @@ class ReviewApprovalPreflight:
     target_version_no: int | None = None
     fingerprint_parts: dict[str, Any] = field(default_factory=dict)
     merge_preview: dict[str, Any] | None = None
+    pinned_approval: ReviewDecisionRequest | None = None

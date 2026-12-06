@@ -6101,8 +6101,18 @@ describe("ContextScreen", () => {
     const fetchMock = mockFetch(pendingReviewFetch(0));
     const base = fetchMock.getMockImplementation()!;
     const decision = deferredResponse();
-    fetchMock.mockImplementation(async (input, init) =>
-      String(input).endsWith("/reviews/rev-1/decision") ? decision.promise : base(input, init));
+    let referenceLimitExceeded = false;
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith("/reviews/rev-1/decision")) return decision.promise;
+      const response = await base(input, init);
+      if (referenceLimitExceeded && String(input).endsWith("/merge-preview")) {
+        const { data } = await response.json();
+        return jsonResponse({
+          data: { ...data, reference_limit: { count: 103, limit: 100 }, result: null },
+        });
+      }
+      return response;
+    });
     const calls = (suffix: string) =>
       fetchMock.mock.calls.filter(([input]) => String(input).endsWith(suffix));
     render(
@@ -6130,6 +6140,7 @@ describe("ContextScreen", () => {
 
     // The draft moved meanwhile: the refusal shows the new state, and the
     // approval is not sent again on its own.
+    referenceLimitExceeded = true;
     await act(async () => decision.resolve(jsonResponse({
       error_code: "stale_base_version",
       message: "The merge preview changed; request a new preview",
@@ -6137,6 +6148,8 @@ describe("ContextScreen", () => {
     }, 409)));
     expect(await screen.findByText(i18n.t("context:versionBar.changed"))).toBeInTheDocument();
     await waitFor(() => expect(calls("/merge-preview").length).toBeGreaterThan(shownPreviews));
+    expect(await screen.findByText(/Remove at least 3 references from this draft/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Approve and publish" })).toBeDisabled();
     expect(calls("/reviews/rev-1/decision")).toHaveLength(1);
   });
 

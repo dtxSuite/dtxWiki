@@ -620,6 +620,7 @@ def preview_context_merge(
             body_md=request.body_md,
             page_metadata=_metadata_patch(request.page_metadata),
             commit_version_id=request.commit_version_id,
+            purpose=request.purpose,
         )
     except ValidationError as exc:
         return PreviewContextMergeToolOutput(

@@ -207,6 +207,7 @@
     "duplicate_email": "An account already uses this email.",
     "duplicate_slug_under_parent": "Another item already uses this name in the selected folder.",
     "folder_creation_disabled": "Folder creation is disabled for this section.",
+    "reference_limit_exceeded": "This merge would give the page more references than the limit allows. Remove references from this draft, then merge again.",
     "human_session_required": "Sign in with a user account to perform this action.",
     "invalid_api_token_request": "The access-key request is invalid.",
     "invalid_client_metadata": "The OAuth client information is invalid.",

@@ -51,7 +51,11 @@ def _current_workspace_id(client: TestClient) -> str:
 
 
 def _seed_pending_review(
-    page_service, workspace_id: str, *, title="Dry-run target"
+    page_service,
+    workspace_id: str,
+    *,
+    title="Dry-run target",
+    body_markdown="# Dry-run target\n\nBody.",
 ) -> str:
     with page_service.session_factory.begin() as session:
         author = User(
@@ -73,7 +77,7 @@ def _seed_pending_review(
             request=WriteDraftRequest(
                 title=title,
                 page_type="overview",
-                body_markdown="# Dry-run target\n\nBody.",
+                body_markdown=body_markdown,
                 reason="seed dry-run review",
             ),
             actor_kind="human",
@@ -558,18 +562,28 @@ def test_selection_approves_revised_shared_draft_and_settles_duplicate_request(
 def test_selection_continuation_keeps_explicit_ids_across_batches(page_service):
     client = _make_client(page_service)
     workspace_id = _current_workspace_id(client)
-    ids = [
-        _seed_pending_review(page_service, workspace_id, title=f"Batch page {index}")
-        for index in range(3)
-    ]
     # The explicit selection omits these same-candidate siblings. Their
     # effects must still be attributed to the right document/version rather
     # than presented only as one global count for three different candidates.
+    ids = []
     impact_by_id = {}
-    for index, review_id in enumerate(ids):
-        _page_id, siblings = _seed_same_candidate_reviews(
+    first_page_id = None
+    for index in range(3):
+        body = "# Dry-run target\n\nBody."
+        if index == 1:
+            body += f"\n\nSee @cite{{/p/{workspace_id}/{first_page_id}}}."
+        review_id = _seed_pending_review(
+            page_service,
+            workspace_id,
+            title=f"Batch page {index}",
+            body_markdown=body,
+        )
+        ids.append(review_id)
+        page_id, siblings = _seed_same_candidate_reviews(
             page_service, workspace_id, review_id, 2 - index
         )
+        if index == 0:
+            first_page_id = page_id
         impact_by_id[review_id] = set(siblings)
     selection = _selection(client, workspace_id, review_item_ids=ids)
     assert selection["review_item_ids"] == ids
@@ -582,6 +596,8 @@ def test_selection_continuation_keeps_explicit_ids_across_batches(page_service):
         *impact_by_id.values()
     )
     assert not set(ids).intersection(selection["auto_settled_review_item_ids"])
+    citing_preview = selection["items"][1]["merge_preview"]
+    assert citing_preview["result_references"][0]["state"] == "unpublished"
     first = _execute_selection(
         client, workspace_id, selection["selection_token"], batch_limit=1
     )
@@ -592,6 +608,13 @@ def test_selection_continuation_keeps_explicit_ids_across_batches(page_service):
     assert first_data["processed_count"] == 1
     assert first_data["remaining_count"] == 2
     assert first_data["selection_complete"] is False
+    # The first approval changed the citation's display. The original
+    # continuation must still approve the same authored candidate.
+    refreshed = _selection(client, workspace_id, review_item_ids=[ids[1]])["items"][0][
+        "merge_preview"
+    ]
+    assert refreshed["result_references"][0]["state"] == "available"
+    assert refreshed["result"]["result_hash"] == citing_preview["result"]["result_hash"]
     later = _seed_pending_review(page_service, workspace_id, title="Outside batches")
 
     second = _execute_selection(

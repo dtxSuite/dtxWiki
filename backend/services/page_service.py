@@ -12,7 +12,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from threading import RLock
 from types import SimpleNamespace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 from uuid import UUID, uuid4
 
 from sqlalchemy import case, delete, func, or_, select
@@ -26,7 +26,7 @@ from backend.context_media.domain import (
 )
 from backend.context_media.ports import ContextMediaRepository
 from backend.context_versions.domain import MergeOutcome, MergeSnapshot
-from backend.domain.input_policy import validate_body, validate_text
+from backend.domain.input_policy import InputPolicyError, validate_body, validate_text
 from backend.domain.prepared_body import PreparedBody, PreparedMetadata
 from backend.models.audit import AuditEvent
 from backend.models.base import utc_now
@@ -51,6 +51,7 @@ from backend.repositories.workspace_scoped import (
 )
 from backend.schemas.common import ContextClosedReason, DraftReviewReason
 from backend.schemas.context_edit import AnchorAddress, EditOperation
+from backend.schemas.document_reference import ReferenceView
 from backend.schemas.page import (
     PAGE_LIST_CURSOR_MAX_OFFSET,
     PAGE_LIST_LIMIT_MAX,
@@ -287,6 +288,7 @@ class PageConflictError(PageServiceError):
         *,
         no_open_edit: bool = False,
         error_code: str | None = None,
+        message: str | None = None,
         server_snapshot: dict | None = None,
         merge_preview: dict | None = None,
         closed_reason: ContextClosedReason | None = None,
@@ -299,7 +301,7 @@ class PageConflictError(PageServiceError):
         self.server_snapshot = server_snapshot
         self.merge_preview = merge_preview
         self.closed_reason = closed_reason
-        super().__init__(self.error_code.replace("_", " "))
+        super().__init__(message or self.error_code.replace("_", " "))
         self.server_version_id = server_version_id
         self.server_content_hash = server_content_hash
         # Where the named draft stands now, so the caller knows what to
@@ -1249,6 +1251,9 @@ class PageService:
                     aliases=list(candidate.metadata.aliases),
                 ),
                 baseline_body_md=version.body_md,
+                # The merge seals each prepared candidate against its merged
+                # references, which can differ from this draft's registrations.
+                defer_reference_limit=True,
             ),
             WriteContext(
                 actor=self.actor_context,
@@ -1300,18 +1305,30 @@ class PageService:
         page_metadata: dict | None = None,
         commit_version_id: UUID | None = None,
         rest: bool = False,
+        purpose: Literal["publish", "bring_in"] | None = None,
     ) -> dict:
         """The merge of a commit into this version, without saving.
 
         The target defaults to the current published version, which is what
-        publication merges; a named commit is what bring-in would merge.
+        publication merges; a named commit can be brought into the draft.
+        The reference projection follows the requested purpose, defaulting
+        to publication for an implicit target and bring-in for a named one.
         `rest` selects the REST projection (both sides, choices only for a
         conflict); MCP keeps its own wire shape.
         """
         from dataclasses import replace
 
-        from backend.services.context_draft_workflow import preview_merge
-        from backend.services.document_references import document_references_hash
+        from backend.services.context_draft_workflow import (
+            edit_merge_candidate,
+            preview_merge,
+        )
+        from backend.services.document_references import (
+            ReferenceLimitError,
+            document_references_hash,
+        )
+
+        if purpose is None:
+            purpose = "bring_in" if commit_version_id is not None else "publish"
 
         with self.session_factory() as session:
             page = context_page_repo.get_page_by_id(session, page_id)
@@ -1327,12 +1344,10 @@ class PageService:
                 "published_snapshot",
             }:
                 raise PageNotFoundError("page version not found")
-            preview = preview_merge(
-                session,
-                page,
-                version,
-                commit_version_id=commit_version_id,
-                prepare=lambda candidate: self._prepare_merge_candidate(
+            self_origins = self.body_preparer.self_origins
+
+            def prepare(candidate):
+                return self._prepare_merge_candidate(
                     session,
                     page,
                     version,
@@ -1340,46 +1355,66 @@ class PageService:
                     actor_kind,
                     actor_id,
                     actor_provenance,
-                ),
+                )
+
+            preview = preview_merge(
+                session,
+                page,
+                version,
+                commit_version_id=commit_version_id,
+                prepare=prepare,
+                self_origins=self_origins,
             )
             edited = body_md is not None or page_metadata is not None
 
             def project(value):
-                if not rest:
-                    return value.payload()
-                return value.rest_payload(
-                    page.id,
-                    content_hash=version.content_hash,
-                    references_hash=document_references_hash(session, version),
+                result = (
+                    value.rest_payload(
+                        page.id,
+                        content_hash=version.content_hash,
+                        references_hash=document_references_hash(session, version),
+                    )
+                    if rest
+                    else value.payload()
                 )
+                result["result_references"] = value.result_reference_views(
+                    session,
+                    page=page,
+                    actor=self.actor_context,
+                    self_origins=self_origins,
+                    purpose=purpose,
+                )
+                return result
 
             if on_conflict is None and not edited:
                 return project(preview)
             # `result` is what publication would publish for the same choice
             # and edits.
-            chosen = preview.choose(on_conflict)
-            if edited:
-                from backend.services.context_draft_workflow import (
-                    edit_merge_candidate,
-                )
-
-                chosen = self._prepare_merge_candidate(
-                    session,
-                    page,
-                    version,
-                    edit_merge_candidate(
-                        chosen, body_md=body_md, page_metadata=page_metadata
-                    ),
-                    actor_kind,
-                    actor_id,
-                    actor_provenance,
-                )
+            try:
+                chosen = preview.choose(on_conflict, edited=edited)
+                if edited:
+                    chosen = preview.seal_candidate(
+                        session,
+                        prepare(
+                            edit_merge_candidate(
+                                chosen, body_md=body_md, page_metadata=page_metadata
+                            ),
+                        ),
+                        self_origins=self_origins,
+                    )
+            except ReferenceLimitError as exc:
+                return project(replace(preview, reference_error=exc))
             conflict_bodies = dict(preview.conflict_bodies or {})
             conflict_bodies["result"] = conflict_bodies.get(
                 on_conflict or "result", chosen.body_md
             )
             return project(
-                replace(preview, clean=chosen, conflict_bodies=conflict_bodies)
+                replace(
+                    preview,
+                    clean=chosen,
+                    conflict_bodies=conflict_bodies,
+                    reference_error=None,
+                )
             )
 
     def bring_in_context_version(
@@ -1407,13 +1442,16 @@ class PageService:
         """
         from backend.services.context_draft_workflow import (
             history_for,
-            merge_draft_references,
             merge_write_candidate,
             metadata_dict,
             metadata_for,
             parents_for,
             record_draft_save,
             set_parents,
+        )
+        from backend.services.document_references import (
+            lock_live_merge_reference_targets,
+            replace_authored_document_references,
         )
 
         with self.session_factory.begin() as session:
@@ -1435,6 +1473,7 @@ class PageService:
                         error_code="editing_revision_conflict",
                     )
                 target_id = commit_version_id or page.current_published_version_id
+                lock_live_merge_reference_targets(session, page)
                 preview, candidate = merge_write_candidate(
                     session,
                     page,
@@ -1457,6 +1496,7 @@ class PageService:
                         actor_id,
                         actor_provenance,
                     ),
+                    self_origins=self.body_preparer.self_origins,
                 )
                 if (
                     preview.kind == "fast_forward"
@@ -1464,23 +1504,17 @@ class PageService:
                     and candidate.metadata == metadata_for(page, version)
                 ):
                     return self._payload_from_page(session, page, version)
-                target = (
-                    self._require_page_version(session, page, target_id)
-                    if target_id
-                    else None
-                )
                 version.body_md, version.block_map = (
                     candidate.body_md,
                     candidate.block_map,
                 )
                 version.content_hash = content_hash(candidate.body_md)
                 version.page_metadata = metadata_dict(candidate.metadata)
-                if preview.kind != "fast_forward" and target is not None:
-                    merge_draft_references(
+                if preview.kind != "fast_forward":
+                    replace_authored_document_references(
                         session,
-                        source=version,
-                        head=target,
-                        target=version,
+                        version=version,
+                        rows=preview.reference_rows,
                         self_origins=self.body_preparer.self_origins,
                     )
                     history, _ = history_for(session, page)
@@ -1846,6 +1880,9 @@ class PageService:
                         direct_publication_risk,
                         merge_write_candidate,
                     )
+                    from backend.services.document_references import (
+                        lock_live_merge_reference_targets,
+                    )
                     from backend.services.review_risk_policy import (
                         ai_writes_require_human_review,
                         review_risk_snapshot,
@@ -1863,6 +1900,7 @@ class PageService:
                         result_page_metadata=result_page_metadata,
                     )
                     policy_workspace = self._workspace_for(session, page.workspace_id)
+                    lock_live_merge_reference_targets(session, page)
                     _, candidate = merge_write_candidate(
                         session,
                         page,
@@ -1877,6 +1915,7 @@ class PageService:
                             actor_id,
                             actor_provenance,
                         ),
+                        self_origins=self.body_preparer.self_origins,
                     )
                     # Direct-write authorization follows the prepared chosen
                     # merge result, including explicit result edits. A staged
@@ -2088,6 +2127,9 @@ class PageService:
         from_version: ContextPageVersion | None,
         to_version: ContextPageVersion,
         actor: ActorContext | None,
+        *,
+        body_after: str | None = None,
+        references_after: list[ReferenceView] | None = None,
     ) -> PageVersionDiff:
         from backend.services.document_references import read_document_references
 
@@ -2101,7 +2143,9 @@ class PageService:
             )
             if from_version
             else [],
-            references_after=read_document_references(
+            references_after=references_after
+            if references_after is not None
+            else read_document_references(
                 session,
                 version=to_version,
                 actor=actor,
@@ -2123,7 +2167,9 @@ class PageService:
                 ""
                 if from_version is None
                 else parse_page_frontmatter(from_version.body_md).body,
-                parse_page_frontmatter(to_version.body_md).body,
+                parse_page_frontmatter(
+                    to_version.body_md if body_after is None else body_after
+                ).body,
                 fromfile="empty" if from_version is None else f"v{from_version_no}",
                 tofile=f"v{to_version.version_no}",
             ),
@@ -2142,10 +2188,18 @@ class PageService:
 
         Reviewing a draft that is behind against the published version alone
         would show the published changes it lacks as reverted; the publish
-        merge keeps them. A fast-forward result is the draft itself, so it is
-        the ordinary version diff. A conflict has no single result yet.
+        merge keeps them. Fast-forward keeps the draft body but may omit
+        inline-only references at publication. A conflict has no single result.
         """
-        from backend.services.context_draft_workflow import metadata_for, preview_merge
+        from backend.services.context_draft_workflow import (
+            matches_reference_result,
+            metadata_for,
+            preview_merge,
+        )
+        from backend.services.document_references import (
+            ReferenceLimitError,
+            read_document_references,
+        )
 
         if from_version_id is not None:
             raise PageValidationError(
@@ -2158,7 +2212,39 @@ class PageService:
             if page.current_published_version_id is not None
             else None
         )
-        preview = preview_merge(session, page, version)
+        self_origins = self.body_preparer.self_origins
+        preview = preview_merge(session, page, version, self_origins=self_origins)
+        if preview.clean is not None and preview.reference_error is None and actor:
+            try:
+                candidate = self._prepare_merge_candidate(
+                    session,
+                    page,
+                    version,
+                    preview.clean,
+                    actor.actor_kind,
+                    actor.actor_id,
+                    actor.provenance,
+                )
+            except (InputPolicyError, PageMediaPolicyError):
+                # A draft blocked by write policy can still be compared.
+                pass
+            else:
+                try:
+                    candidate = preview.seal_candidate(
+                        session, candidate, self_origins=self_origins
+                    )
+                except ReferenceLimitError as exc:
+                    preview = replace(preview, reference_error=exc)
+                else:
+                    preview = replace(preview, clean=candidate)
+        if preview.reference_error is not None:
+            raise PageConflictError(
+                server_version_id=version.id,
+                server_content_hash=version.content_hash,
+                server_editing_revision=version.editing_revision,
+                error_code=preview.reference_error.error_code,
+                message=str(preview.reference_error),
+            )
         if preview.clean is None:
             raise PageConflictError(
                 server_version_id=version.id,
@@ -2172,32 +2258,31 @@ class PageService:
             "published_version_id": page.current_published_version_id,
             "editing_revision": version.editing_revision,
         }
+        references_after = preview.result_references(
+            session,
+            page=page,
+            actor=actor,
+            self_origins=self_origins,
+            purpose="publish",
+        )
         if preview.kind == "fast_forward":
             return self._version_diff(
-                session, page, published, version, actor
+                session,
+                page,
+                published,
+                version,
+                actor,
+                body_after=preview.clean.body_md,
+                references_after=references_after,
             ).model_copy(update=merge_facts)
-        # An automatic merge is not a stored version yet: compare its body and
-        # page metadata with the published version. Its bibliography is merged
-        # by the publication's own rule: competing edits refuse publishing
-        # (so this is a conflict too), and a change is reported as
-        # "references"; the merged entries are listed once it is published.
-        from backend.services.document_reference_merge import (
-            merge_authored_document_references,
+        references_changed = not matches_reference_result(
+            session,
+            preview,
+            preview.clean,
+            published,
+            self_origins=self_origins,
+            previous_body_md=published.body_md,
         )
-
-        try:
-            references = merge_authored_document_references(
-                session, source=version, head=published
-            )
-        except ReadValidationError as exc:
-            # Publishing refuses this the same way: the draft's References
-            # must change first; no merge choice resolves it.
-            raise PageConflictError(
-                server_version_id=version.id,
-                server_content_hash=version.content_hash,
-                server_editing_revision=version.editing_revision,
-                error_code=exc.error_code,
-            ) from exc
         before = metadata_for(page, published)
         after = preview.clean.metadata
         fields = (
@@ -2208,6 +2293,10 @@ class PageService:
             ("placement_parent_node_id", "placement"),
         )
         return PageVersionDiff(
+            references_before=read_document_references(
+                session, version=published, actor=actor, self_origins=self_origins
+            ),
+            references_after=references_after,
             from_version_id=published.id,
             to_version_id=version.id,
             from_version_no=published.version_no,
@@ -2217,7 +2306,7 @@ class PageService:
                 for attribute, name in fields
                 if getattr(before, attribute) != getattr(after, attribute)
             ]
-            + (["references"] if references.changed else []),
+            + (["references"] if references_changed else []),
             **merge_facts,
             **_body_diff(
                 parse_page_frontmatter(published.body_md).body,
@@ -2585,12 +2674,15 @@ class PageService:
     ) -> PagePayload:
         """Open the latest shared draft or edit from explicitly named versions."""
         from backend.services.context_draft_workflow import (
-            merge_draft_references,
             metadata_dict,
             preview_merge,
             set_parents,
         )
         from backend.services.context_drafts import latest_shared_draft_id
+        from backend.services.document_references import (
+            lock_live_merge_reference_targets,
+            replace_authored_document_references,
+        )
 
         with self.session_factory.begin() as session:
 
@@ -2648,6 +2740,8 @@ class PageService:
                         version_no=version.version_no,
                     )
                 else:
+                    if len(ids) > 1:
+                        lock_live_merge_reference_targets(session, page)
                     sources = [
                         self._require_page_version(session, page, key) for key in ids
                     ]
@@ -2691,19 +2785,20 @@ class PageService:
                                 actor_id,
                                 actor_provenance,
                             ),
+                            self_origins=self.body_preparer.self_origins,
                         )
                         candidate = preview.choose(on_conflict)
                         version.body_md = candidate.body_md
                         version.content_hash = content_hash(candidate.body_md)
                         version.block_map = candidate.block_map
                         version.page_metadata = metadata_dict(candidate.metadata)
-                        merge_draft_references(
-                            session,
-                            source=version,
-                            head=other,
-                            target=version,
-                            self_origins=self.body_preparer.self_origins,
-                        )
+                        if preview.kind != "fast_forward":
+                            replace_authored_document_references(
+                                session,
+                                version=version,
+                                rows=preview.reference_rows,
+                                self_origins=self.body_preparer.self_origins,
+                            )
                         set_parents(
                             session, version, [*ids[: sources.index(other)], other.id]
                         )
@@ -5008,7 +5103,16 @@ class PageService:
             direct_publication_risk,
             merge_write_candidate,
         )
+        from backend.services.document_references import (
+            ReferenceLimitError,
+            lock_live_merge_reference_targets,
+        )
 
+        try:
+            with session.begin_nested():
+                lock_live_merge_reference_targets(session, page)
+        except StaleBaseVersionError:
+            return True
         try:
             _, candidate = merge_write_candidate(
                 session,
@@ -5024,7 +5128,10 @@ class PageService:
                     actor_id,
                     actor_provenance,
                 ),
+                self_origins=self.body_preparer.self_origins,
             )
+        except ReferenceLimitError:
+            return True
         except StaleBaseVersionError as exc:
             # Only a merge conflict can surface here (the request pins no
             # preview); a person chooses how it resolves.

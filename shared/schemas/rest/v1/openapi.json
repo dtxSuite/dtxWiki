@@ -6651,6 +6651,16 @@
           "page_metadata": {
             "$ref": "#/components/schemas/ContextMergeMetadata"
           },
+          "reference_limit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextMergeReferenceLimit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "result_hash": {
             "pattern": "^[a-f0-9]{64}$",
             "title": "Result Hash",
@@ -7032,6 +7042,16 @@
             ],
             "title": "Published Version Id"
           },
+          "reference_limit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContextMergeReferenceLimit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "references_hash": {
             "description": "Document references hash of version_id.",
             "title": "References Hash",
@@ -7046,6 +7066,20 @@
                 "type": "null"
               }
             ]
+          },
+          "result_references": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReferenceView"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result References"
           },
           "sides": {
             "anyOf": [
@@ -7151,6 +7185,22 @@
             ],
             "title": "Page Metadata"
           },
+          "purpose": {
+            "anyOf": [
+              {
+                "enum": [
+                  "publish",
+                  "bring_in"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Selects the reference preview. Defaults to bring_in when commit_version_id is set and publish otherwise.",
+            "title": "Purpose"
+          },
           "version_id": {
             "format": "uuid",
             "title": "Version Id",
@@ -7177,6 +7227,26 @@
           "data"
         ],
         "title": "ContextMergePreviewResponse",
+        "type": "object"
+      },
+      "ContextMergeReferenceLimit": {
+        "additionalProperties": false,
+        "description": "The merged result cites more documents than one page may hold.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "limit": {
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "limit"
+        ],
+        "title": "ContextMergeReferenceLimit",
         "type": "object"
       },
       "ContextMergeSide": {

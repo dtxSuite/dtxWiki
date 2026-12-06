@@ -539,6 +539,7 @@ class ReviewSelectionService:
                         actor_role=actor_role,
                         lock=not dry_run,
                         publication_checks=dry_run,
+                        include_merge_preview=False,
                     )
                     metadata = {
                         "target_title": preflight.target_title,
@@ -630,7 +631,10 @@ class ReviewSelectionService:
                                 session=session,
                                 workspace_id=workspace_id,
                                 review_item_id=review_id,
-                                request=ReviewDecisionRequest(decision_type="approve"),
+                                # The writer rechecks the same candidate after
+                                # taking its Library reference locks.
+                                request=preflight.pinned_approval
+                                or ReviewDecisionRequest(decision_type="approve"),
                                 actor_kind=actor.actor_kind,
                                 actor_id=actor.actor_id,
                                 actor_user_id=actor.user_id,

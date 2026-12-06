@@ -1218,6 +1218,7 @@ def preview_context_merge(
                 body_md=request_body.body_md,
                 page_metadata=request_body.page_metadata,
                 commit_version_id=request_body.commit_version_id,
+                purpose=request_body.purpose,
                 actor_kind=actor.actor_kind,
                 actor_id=actor.actor_id,
                 actor_provenance=actor.provenance,

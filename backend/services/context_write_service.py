@@ -3092,12 +3092,17 @@ class ContextWriteService:
                 ) from exc
             from backend.services.context_draft_workflow import (
                 direct_publication_risk,
+                matches_reference_result,
                 materialize_publication,
                 merge_write_candidate,
                 metadata_for,
             )
+            from backend.services.document_references import (
+                lock_live_merge_reference_targets,
+            )
             from backend.services.page_service import PageService
 
+            lock_live_merge_reference_targets(session, page)
             preview_preparer = PageService(
                 lambda: None,
                 body_preparer=self.body_preparer,
@@ -3117,11 +3122,19 @@ class ContextWriteService:
                     actor_id,
                     provenance,
                 ),
+                self_origins=self.body_preparer.self_origins,
             )
             approved_result = (
                 bool(current_reviews)
                 and candidate.body_md == version.body_md
                 and candidate.metadata == metadata_for(page, version)
+                and matches_reference_result(
+                    session,
+                    merge_preview,
+                    candidate,
+                    version,
+                    self_origins=self.body_preparer.self_origins,
+                )
             )
             if (
                 provenance in AI_PROVENANCES
@@ -3152,6 +3165,7 @@ class ContextWriteService:
                 writer=self.context_version_writer,
                 actor_kind=actor_kind,
                 actor_id=actor_id,
+                self_origins=self.body_preparer.self_origins,
             )
             validate_page_markdown_input(version.body_md)
             # The historical resolver is permanently disabled. Give attempts
@@ -4017,6 +4031,36 @@ class ContextWriteService:
         )
         if review is None or not ReviewService.system_may_settle(session, review):
             return
+        change_set = get_in_workspace(
+            session,
+            ChangeSet,
+            workspace_id=workspace_id,
+            resource_id=review.change_set_id,
+        )
+        if change_set is not None:
+            context = ReviewService._approval_supersession_context(
+                session, review, change_set
+            )
+            if context is not None:
+                from backend.services.context_draft_workflow import preview_merge
+                from backend.services.document_references import (
+                    lock_live_merge_reference_targets,
+                )
+
+                page, version, _ = context
+                try:
+                    with session.begin_nested():
+                        lock_live_merge_reference_targets(session, page)
+                except StaleBaseVersionError:
+                    return
+                preview = preview_merge(
+                    session,
+                    page,
+                    version,
+                    self_origins=self.body_preparer.self_origins,
+                )
+                if preview.clean is None or preview.reference_error is not None:
+                    return
         ReviewService(
             audit_service=self.audit_service,
             context_media_repository_factory=self.context_media_repository_factory,

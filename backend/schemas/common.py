@@ -284,6 +284,8 @@ ERROR_CODES = (
     # Merging two Context versions needs an explicit keep_both or latest choice.
     "context_merge_conflict",
     "context_draft_closed",
+    # A merge would cite more documents than one page may hold.
+    "reference_limit_exceeded",
     # patch_draft push semantics (design doc section 5): `base` names
     # neither a version id nor a content_hash of this page.
     "base_not_found",

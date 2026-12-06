@@ -27,6 +27,15 @@ class ContextMergeConflict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ContextMergeReferenceLimit(BaseModel):
+    """The merged result cites more documents than one page may hold."""
+
+    count: int
+    limit: int
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class ContextMergeCandidate(BaseModel):
     body_md: str
     page_metadata: ContextMergeMetadata
@@ -35,4 +44,5 @@ class ContextMergeCandidate(BaseModel):
     conflicts: list[ContextMergeConflict]
     offset_unit: Literal["unicode_code_points"]
     conflict_body_md: str | None = None
+    reference_limit: ContextMergeReferenceLimit | None = None
     model_config = ConfigDict(extra="forbid")

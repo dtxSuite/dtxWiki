@@ -52,6 +52,7 @@ class BodyInput:
     metadata: PageMetadataInput | None = None
     fallback_metadata: PreparedMetadata | None = None
     baseline_body_md: str | None = None
+    defer_reference_limit: bool = False
 
 
 @dataclass(frozen=True)
@@ -265,6 +266,7 @@ class BodyPreparer:
                 session=ctx.session,
                 version=ctx.version,
                 self_origins=self.self_origins,
+                check_limit=not input.defer_reference_limit,
             )
         findings = tuple(
             finding

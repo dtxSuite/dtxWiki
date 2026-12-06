@@ -1272,15 +1272,28 @@ provided separately from this minimum editor integration.
 
 MCP `preview_context_merge` shows, without saving, what `publish_context_edit`
 would publish for a draft: the draft merged with the current published version.
-Its `result` follows `on_conflict` and any `body_md`/`page_metadata` edits; it is
-null only for a conflict without a choice, and only a conflict also returns the
-`keep_both` and `latest` candidates. `publish_context_edit` sends the preview's
+Its `result` follows `on_conflict` and any `body_md`/`page_metadata` edits.
+A body conflict without a choice returns the `keep_both` and `latest`
+candidates. `result_references` lists the references in the selected result.
+Use `purpose: "publish"` or `purpose: "bring_in"` to select the corresponding
+reference list. With no purpose, a named commit implies bring-in and the
+default current publication implies publish. The result hash is the same
+for either purpose when the merge target and candidate are the same.
+The merge keeps one entry per document. A change to an entry takes precedence
+over an unchanged entry, and the later save decides when both versions change
+it. The limit of 500 unique documents covers registered references, inline
+citations, and legacy evidence together. A preview over the limit reports
+`reference_limit` with `count` and `limit`. Remove excess references before
+confirming the merge. When only one conflict choice exceeds the limit, its
+candidate carries `reference_limit` and the other choice can still be applied.
+`publish_context_edit` sends the preview's
 `editing_revision`, `published_version_id` (omitted when null) and
 `result.result_hash` with the same choice and edits as `result_body_md` and
 `result_page_metadata`. Anything that moved since the preview fails with
 `stale_base_version`; workspace review policy decides publication, and an AI
 caller that needs a person gets `human_approval_required`. A merge publication
-returns a new `version_id`.
+returns a new `version_id`. Review approval can be undone only while no
+other version descends from its published version.
 
 `bring_in_context_version` merges a commit of the page (by default the current
 published version) into a draft with the draft's `expected_editing_revision`. A

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../client";
 import {
+  ContextMergeReferenceLimitError,
   PAGE_AUTOSAVE_BEACON_LIMIT_BYTES,
   autosavePage,
   cleanMergeChoice,
@@ -253,16 +254,34 @@ describe("pages api", () => {
     expect(String(fetchMock.mock.calls[0][0])).toContain("/p1/versions/v2/publish");
     expect(sent(0)).toEqual({ ...pins, ...saved, result_hash: "c".repeat(64) });
 
-    // A choice made in the merge dialog publishes the draft that preview showed.
+    // An over-limit alternative cannot prevent the valid choice from publishing.
     const conflict = {
       ...preview, kind: "conflict", result: null, latest: { ...preview.result, result_hash: "f".repeat(64) },
+      keep_both: { ...preview.result, reference_limit: { count: 501, limit: 500 } },
     } as unknown as ContextMergePreview;
-    await publish(await prepareMergeChoice(WORKSPACE_ID, "p1", conflict, { onConflict: "latest" }));
+    const publication = { purpose: "publish" } as const;
+    await expect(prepareMergeChoice(WORKSPACE_ID, "p1", conflict, { onConflict: "keep_both" }, publication))
+      .rejects.toBeInstanceOf(ContextMergeReferenceLimitError);
+    await publish(await prepareMergeChoice(WORKSPACE_ID, "p1", conflict, { onConflict: "latest" }, publication));
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(sent(1)).toEqual({
       ...pins, expected_content_hash: "d".repeat(64), expected_references_hash: "e".repeat(64),
       on_conflict: "latest", result_hash: "f".repeat(64),
     });
+
+    const bodyMd = "# Reviewed conflict edit";
+    fetchMock.mockResolvedValueOnce(new Response(
+      JSON.stringify({ data: { ...conflict, result: { ...preview.result, body_md: bodyMd, result_hash: "b".repeat(64) } } }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ));
+    const edited = await prepareMergeChoice(
+      WORKSPACE_ID, "p1", conflict, { onConflict: "latest", bodyMd }, publication,
+    );
+    expect(sent(2)).toEqual({
+      version_id: "v2", commit_version_id: "v1", purpose: "publish",
+      on_conflict: "latest", body_md: bodyMd,
+    });
+    expect(edited).toMatchObject({ result_hash: "b".repeat(64), result_body_md: bodyMd });
   });
 
   it("lists pages for a workspace", async () => {

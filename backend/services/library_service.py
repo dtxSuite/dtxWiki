@@ -193,7 +193,16 @@ class LibraryService:
             workspace_id,
             allow_deleting=False,
         )
-        item = self._require_item(session, workspace_id, library_item_id, actor)
+        # Reference merges hold a shared item lock while applying their
+        # preview. Lock before collecting the tombstone's citing versions,
+        # even if this item was already archived.
+        item = self._require_item(
+            session,
+            workspace_id,
+            library_item_id,
+            actor,
+            for_update=True,
+        )
         from backend.services.indexing.fts5 import sync_library_doc_sources
 
         item.lifecycle_status = "archived"
@@ -838,8 +847,21 @@ class LibraryService:
         workspace_id: UUID,
         library_item_id: UUID,
         actor: ActorContext | None = None,
+        *,
+        for_update: bool = False,
     ) -> LibraryItem:
-        item = session.get(LibraryItem, library_item_id)
+        if for_update:
+            item = session.scalar(
+                select_in_workspace(
+                    LibraryItem,
+                    workspace_id=workspace_id,
+                    conditions=(LibraryItem.id == library_item_id,),
+                )
+                .execution_options(populate_existing=True)
+                .with_for_update()
+            )
+        else:
+            item = session.get(LibraryItem, library_item_id)
         if item is None or item.workspace_id != workspace_id:
             raise ReadNotFoundError("library item not found")
         # H-03: a direct-ID reference lookup or mutation must enforce the SAME

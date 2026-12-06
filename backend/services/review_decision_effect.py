@@ -20,12 +20,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import event
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session, attributes
 
+from backend.models.audit import AuditEvent
 from backend.models.change import ChangeOperation, ChangeSet
 from backend.models.context import ContextPage, ContextPageVersion
 from backend.models.delegated_task import ClientDelegatedTask
@@ -317,6 +318,55 @@ def effect_still_current(
         if newer is not None:
             return False
     return True
+
+
+def decision_audit_query(workspace_id: UUID, *, decided_at: datetime):
+    """Find audits written with a decision using the workspace and time index."""
+    window = timedelta(minutes=10)
+    return select(AuditEvent).where(
+        AuditEvent.workspace_id == workspace_id,
+        AuditEvent.created_at.between(decided_at - window, decided_at + window),
+    )
+
+
+def publication_has_dependent_version(
+    session, workspace_id, effect, *, decision_id, decided_at: datetime
+):
+    """Detect older drafts that took the approval's publication as a parent."""
+    from backend.services.context_draft_workflow import history_for
+
+    page_key = effect.get("page_id")
+    if page_key is None:
+        return False
+    page_effect = effect.get("rows", {}).get("context_page", {}).get(page_key, {})
+    published = page_effect.get("current_published_version_id")
+    if not published or published[1] is None:
+        return False
+    page_id = UUID(page_key)
+    publication = session.scalar(
+        decision_audit_query(workspace_id, decided_at=decided_at)
+        .with_only_columns(AuditEvent.payload["version_id"].as_string())
+        .where(
+            AuditEvent.target_kind == "context_page",
+            AuditEvent.target_id == page_id,
+            AuditEvent.action == "context_page.draft.publish",
+            AuditEvent.payload["review_decision_id"].as_string() == str(decision_id),
+        )
+        .limit(1)
+    )
+    # Older supported decision effects already record the exact resulting head.
+    published_id = UUID(publication or published[1])
+    page = get_in_workspace(
+        session, ContextPage, workspace_id=workspace_id, resource_id=page_id
+    )
+    if page is None:
+        return False
+    history, versions = history_for(session, page)
+    # Every descendant path starts with a direct child, regardless of which
+    # parent position the publication holds.
+    return published_id in versions and any(
+        published_id in history.parents(version_id) for version_id in versions
+    )
 
 
 def restore_effect(

@@ -6,7 +6,6 @@ from uuid import NAMESPACE_URL, uuid5
 
 from backend.context_versions.domain import VersionNode
 from backend.services.document_references import (
-    MAX_DOCUMENT_REFERENCES,
     authored_document_references,
     deleted_document_references,
 )
@@ -19,7 +18,7 @@ class AuthoredReferenceMerge:
     changed: bool
 
 
-def _snapshot(session, version):
+def authored_reference_snapshot(session, version):
     rows = {
         row.reference.key: row for row in authored_document_references(session, version)
     }
@@ -39,39 +38,20 @@ def _notes(rows):
     }
 
 
-def _conflict():
-    # Referenced identities may have become unavailable to the caller. Keep
-    # this conflict source-owned and disclose neither target IDs nor notes.
-    return ReadValidationError(
-        "Reference metadata changed on both versions. Update this draft's "
-        "References before retrying the merge.",
-        error_code="reconcile_reference_conflict",
-    )
+def _not_one_page():
+    return ReadValidationError("Both versions must belong to the same page.")
 
 
 _MISSING = object()
 
 
-def _base_note_options(session, source, head):
+def _base_note_options(source, head, history, snapshot):
     """Merge every best base while retaining unresolved ancestral note values.
 
     This is the metadata virtual-base rule used by ContextMergeService: an
     ambiguous ancestor remains a set of possible values until the actual tips
     agree, rather than choosing one old note and silently dropping the other.
     """
-    from backend.models.context import ContextPage
-    from backend.repositories.workspace_scoped import get_in_workspace
-    from backend.services.context_draft_workflow import history_for
-
-    page = get_in_workspace(
-        session,
-        ContextPage,
-        workspace_id=source.workspace_id,
-        resource_id=source.page_id,
-    )
-    if page is None:
-        raise _conflict()
-    history, versions = history_for(session, page)
     options = {}
     bases_cache = {}
 
@@ -79,9 +59,7 @@ def _base_note_options(session, source, head):
         if version_id not in options:
             options[version_id] = {
                 key: frozenset((note,))
-                for key, note in _notes(
-                    _snapshot(session, versions[version_id])
-                ).items()
+                for key, note in _notes(snapshot(version_id)).items()
             }
         return options[version_id]
 
@@ -89,7 +67,7 @@ def _base_note_options(session, source, head):
         bases = history.merge_bases(ours_id, theirs_id)
         return [(ours_id, theirs_id), bases, bases[0] if bases else None, 1]
 
-    stack = [frame(source.id, head.id)]
+    stack = [frame(source.version_id, head.version_id)]
     while stack:
         key, bases, current_id, index = stack[-1]
         if index >= len(bases):
@@ -133,26 +111,41 @@ def _base_note_options(session, source, head):
             options[virtual_id] = combined
         stack[-1][2] = virtual_id
         stack[-1][3] += 1
-    base_id = bases_cache[(source.id, head.id)]
+    base_id = bases_cache[(source.version_id, head.version_id)]
     return state(base_id) if base_id else {}
 
 
-def merge_authored_document_references(session, *, source, head):
-    """Preserve disjoint edits and reject competing changes to one document.
+def saved_later(left, right) -> bool:
+    """The body's "latest" rule: the later save wins, a tie keeps ``left``."""
+    from backend.context_versions.merge import saved_at_utc
+
+    return saved_at_utc(left.last_saved_at or left.created_at) >= saved_at_utc(
+        right.last_saved_at or right.created_at
+    )
+
+
+def merge_authored_references_from_history(
+    history, source, head, snapshot, *, prefer_source
+):
+    """Combine both bibliographies into one entry per document; never refuse.
 
     Bibliography metadata uses the same page DAG as authored content. All best
     common bases contribute to the comparison, including merge parents and
-    unresolved virtual-base notes. Inline references remain owned by the merged
-    body; legacy evidence stays on the normal copy path.
+    unresolved virtual-base notes. A side that changed an entry (its note, an
+    addition or a removal) wins over a side that kept it; when both changed
+    it, the later save wins (``prefer_source``). Inline references remain
+    owned by the merged body; legacy evidence stays on the normal copy path.
+    The reference limit is checked on the whole merged result when it is
+    sealed, with the counts the person needs to fix it.
     """
-    if (source.workspace_id, source.page_id) != (head.workspace_id, head.page_id):
-        raise _conflict()
-    ours = _snapshot(session, source)
-    current = _snapshot(session, head)
+    ours = snapshot(source)
+    current = snapshot(head)
     our_notes, current_notes = _notes(ours), _notes(current)
     if our_notes == current_notes:
         return AuthoredReferenceMerge(tuple(current.values()), False)
-    base_options = _base_note_options(session, source, head)
+    base_options = _base_note_options(
+        history.node(source), history.node(head), history, snapshot
+    )
     missing = _MISSING
     merged = {}
     # Keep current numbering stable; append source-only registrations in
@@ -161,22 +154,39 @@ def merge_authored_document_references(session, *, source, head):
         our_note = our_notes.get(key, missing)
         current_note = current_notes.get(key, missing)
         old = base_options.get(key, frozenset((missing,)))
-        if our_note == current_note:
+        if our_note == current_note or old == {current_note}:
             selected = ours.get(key)
-        elif old == {our_note}:
+        elif old == {our_note} or not prefer_source:
             selected = current.get(key)
-        elif old == {current_note}:
-            selected = ours.get(key)
         else:
-            raise _conflict()
+            selected = ours.get(key)
         if selected is not None:
             merged[key] = selected
-    if len(merged) > MAX_DOCUMENT_REFERENCES:
-        raise ReadValidationError(
-            "The merged document exceeds the reference limit; update its "
-            "References before retrying the merge.",
-            error_code="reconcile_reference_conflict",
-        )
     return AuthoredReferenceMerge(
         tuple(merged.values()), _notes(merged) != current_notes
+    )
+
+
+def merge_authored_document_references(session, *, source, head):
+    from backend.models.context import ContextPage
+    from backend.repositories.workspace_scoped import get_in_workspace
+    from backend.services.context_draft_workflow import history_for
+
+    if (source.workspace_id, source.page_id) != (head.workspace_id, head.page_id):
+        raise _not_one_page()
+    page = get_in_workspace(
+        session,
+        ContextPage,
+        workspace_id=source.workspace_id,
+        resource_id=source.page_id,
+    )
+    if page is None:
+        raise _not_one_page()
+    history, versions = history_for(session, page)
+    return merge_authored_references_from_history(
+        history,
+        source.id,
+        head.id,
+        lambda version_id: authored_reference_snapshot(session, versions[version_id]),
+        prefer_source=saved_later(versions[source.id], versions[head.id]),
     )

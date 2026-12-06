@@ -403,6 +403,7 @@
   },
   "merge": {
     "title": "Merge changes",
+    "referenceLimit": "This merge would give the page {{count}} references, over the limit of {{limit}}. Remove at least {{excess}} references from this draft, then merge again.",
     "someone": "someone",
     "sides": {
       "mine": "My changes",

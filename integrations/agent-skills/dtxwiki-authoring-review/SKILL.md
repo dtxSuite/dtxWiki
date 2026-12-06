@@ -30,11 +30,13 @@ Never write against a base you did not read. `update_context_edit` and `patch_co
 
 Publish only when the user asked for publication; saving or requesting review is a separate action.
 
-1. Call `preview_context_merge` with the page and draft `version_id`. Its `result` is what publication would publish. For `kind: conflict`, `result` is null and `keep_both` and `latest` show the two choices: preview again with the user's choice as `on_conflict`. To edit the result, preview again with `body_md` and/or `page_metadata`.
+1. Call `preview_context_merge` with the page and draft `version_id`. Inspect `result` and `result_references` before publishing. When a body conflict returns `keep_both` and `latest`, preview again with the user's choice as `on_conflict`. To edit the result, preview again with `body_md` and/or `page_metadata`.
 2. Call `publish_context_edit` with the preview's `editing_revision`, `published_version_id` (omit it when null) and `result.result_hash`, the same `on_conflict` and edits (as `result_body_md` and `result_page_metadata`), a `reason` and a retained `idempotency_key`. The workspace review policy decides whether it publishes or waits for a person's approval.
 3. If the preview went stale, preview again and use a new key. Use the returned `version_id`; a merge publication creates a new one.
 
 `bring_in_context_version` merges a commit (by default the current published version) into a draft; send the draft's `expected_editing_revision` and use the returned revision. A draft that already contains the commit is not saved again; on a conflict, `preview_context_merge` with the same `commit_version_id` shows both choices.
+
+If a publication or bring-in preview returns `reference_limit`, remove the excess references and preview again before confirming.
 
 ## Register document references
 

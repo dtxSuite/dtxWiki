@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from graphlib import CycleError, TopologicalSorter
+from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import func
@@ -32,6 +33,7 @@ from backend.repositories.workspace_scoped import (
     select_in_workspace,
 )
 from backend.services.context_version_refs import context_version_ref
+from backend.services.document_references import ReferenceLimitError
 from backend.services.read_errors import (
     ReadNotFoundError,
     ReadValidationError,
@@ -316,10 +318,23 @@ class DraftMergePreview:
     target_version_id: UUID | None = None
     # The facts `prefer_ours` compared, shown to the person choosing (REST).
     sides: dict | None = None
+    reference_owner: ContextPageVersion | None = None
+    reference_rows: tuple = ()
+    reference_error: ReferenceLimitError | None = None
+    choice_reference_errors: dict[str, ReferenceLimitError] = field(
+        default_factory=dict
+    )
 
-    def choose(self, on_conflict=None):
+    def choose(self, on_conflict=None, *, edited: bool = False):
         if on_conflict not in {None, "keep_both", "latest"}:
             raise ReadValidationError("on_conflict must be keep_both or latest")
+        error = (
+            self.choice_reference_errors.get(on_conflict)
+            if on_conflict is not None
+            else self.reference_error
+        )
+        if error is not None and not edited:
+            raise error
         if on_conflict is not None:
             return getattr(self, on_conflict)
         if self.clean is None:
@@ -347,8 +362,11 @@ class DraftMergePreview:
                 and original != candidate.body_md
             ):
                 result["conflict_body_md"] = original
+            if error := self.choice_reference_errors.get(name):
+                result["reference_limit"] = {"count": error.count, "limit": error.limit}
             return result
 
+        include_candidates = self.reference_error is None
         return {
             "version_id": str(self.version_id),
             "editing_revision": self.editing_revision,
@@ -357,16 +375,111 @@ class DraftMergePreview:
             else None,
             "parent_version_ids": [str(key) for key in self.parent_version_ids],
             "kind": self.kind,
-            "result": dump("result", self.clean) if self.clean else None,
-            "keep_both": dump("keep_both", self.keep_both),
-            "latest": dump("latest", self.latest),
+            "result": dump("result", self.clean)
+            if self.clean and include_candidates
+            else None,
+            "keep_both": dump("keep_both", self.keep_both)
+            if include_candidates
+            else None,
+            "latest": dump("latest", self.latest) if include_candidates else None,
             "metadata_conflicts": list(self.metadata_conflicts),
             "base_conflicted": self.base_conflicted,
             "latest_side": self.latest_side,
             "offset_unit": "unicode_code_points",
+            **(
+                {
+                    "reference_limit": {
+                        "count": self.reference_error.count,
+                        "limit": self.reference_error.limit,
+                    }
+                }
+                if self.reference_error is not None
+                else {}
+            ),
         }
 
-    def rest_payload(self, page_id: UUID, *, content_hash: str, references_hash: str):
+    def seal_candidate(self, session, candidate, *, self_origins=None):
+        """Bind the prepared body, metadata, identities and effective references."""
+        from backend.services.document_references import merged_document_references_hash
+        from backend.services.mcp_write_idempotency import request_fingerprint
+
+        if self.reference_owner is None:
+            return candidate
+        digest = merged_document_references_hash(
+            session,
+            version=self.reference_owner,
+            rows=self.reference_rows,
+            body_md=candidate.body_md,
+            self_origins=self_origins,
+        )
+        return replace(
+            candidate,
+            result_hash=request_fingerprint(
+                {
+                    "result": result_hash(
+                        candidate.body_md, candidate.metadata, candidate.block_map
+                    ),
+                    "references": digest,
+                }
+            ),
+        )
+
+    def reuses_publication_version(self, page, version, candidate) -> bool:
+        return (
+            self.kind == "fast_forward"
+            and version.version_status != "draft"
+            and version.commit_oid is not None
+            and result_hash(candidate.body_md, candidate.metadata, candidate.block_map)
+            == _candidate(snapshot(page, version)).result_hash
+        )
+
+    def result_references(
+        self,
+        session,
+        *,
+        page,
+        actor,
+        self_origins,
+        purpose: Literal["publish", "bring_in"],
+    ):
+        from backend.services.document_references import read_document_references
+
+        if (
+            self.clean is None
+            or self.reference_error is not None
+            or self.reference_owner is None
+        ):
+            return None
+        publication = purpose == "publish"
+        return read_document_references(
+            session,
+            version=self.reference_owner,
+            actor=actor,
+            self_origins=self_origins,
+            _prepared_body=self.clean.body_md,
+            _prepared_rows=self.reference_rows,
+            _publication_preview=publication,
+            _reuse_publication=publication
+            and self.reuses_publication_version(page, self.reference_owner, self.clean),
+        )
+
+    def result_reference_views(self, session, *, page, actor, self_origins, purpose):
+        references = self.result_references(
+            session, page=page, actor=actor, self_origins=self_origins, purpose=purpose
+        )
+        return (
+            [view.model_dump(mode="json") for view in references]
+            if references is not None
+            else None
+        )
+
+    def rest_payload(
+        self,
+        page_id: UUID,
+        *,
+        content_hash: str,
+        references_hash: str,
+    ):
         """REST projection: the choices only for a conflict, plus both sides."""
         data = self.payload()
         conflict = self.kind == "conflict"
@@ -416,7 +529,9 @@ def merge_side(version, value: MergeSnapshot, *, saved_by=None) -> dict:
     }
 
 
-def preview_merge(session, page, version, *, commit_version_id=None, prepare=None):
+def preview_merge(
+    session, page, version, *, commit_version_id=None, prepare=None, self_origins=None
+):
     history, rows = history_for(session, page)
     target_id = commit_version_id or page.current_published_version_id
     # Both sides must be versions in this page's history; any other id (a
@@ -479,7 +594,7 @@ def preview_merge(session, page, version, *, commit_version_id=None, prepare=Non
         both = prepare(both)
         latest = prepare(latest)
         clean = prepare(clean) if clean else None
-    return DraftMergePreview(
+    preview = DraftMergePreview(
         version.id,
         version.editing_revision,
         page.current_published_version_id,
@@ -494,6 +609,101 @@ def preview_merge(session, page, version, *, commit_version_id=None, prepare=Non
         conflict_bodies=conflict_bodies,
         target_version_id=target_id,
         sides=sides,
+    )
+    return _seal_preview_references(
+        session, preview, history, rows, version, target_id, self_origins=self_origins
+    )
+
+
+def _seal_preview_references(
+    session, preview, history, rows, owner, target_id, *, self_origins
+):
+    from backend.services.document_reference_merge import (
+        authored_reference_snapshot,
+        merge_authored_references_from_history,
+        saved_later,
+    )
+
+    if preview.kind == "fast_forward":
+        references = tuple(authored_reference_snapshot(session, owner).values())
+    else:
+        references = merge_authored_references_from_history(
+            history,
+            owner.id,
+            target_id,
+            lambda key: authored_reference_snapshot(session, rows[key]),
+            prefer_source=saved_later(owner, rows[target_id]),
+        ).rows
+    return _bind_preview_references(
+        session, preview, owner, references, self_origins=self_origins
+    )
+
+
+def _bind_preview_references(session, preview, owner, references, *, self_origins):
+    preview = replace(preview, reference_owner=owner, reference_rows=references)
+
+    def seal(candidate):
+        try:
+            sealed = preview.seal_candidate(
+                session, candidate, self_origins=self_origins
+            )
+        except ReferenceLimitError as exc:
+            # Keep the body available to compose a resolution, even if this
+            # option cannot be applied as it stands.
+            return candidate, exc
+        return sealed, None
+
+    if preview.kind == "fast_forward":
+        clean, clean_error = seal(preview.clean)
+        both = latest = clean
+        both_error = latest_error = clean_error
+    else:
+        clean, clean_error = (
+            seal(preview.clean) if preview.clean is not None else (None, None)
+        )
+        both, both_error = seal(preview.keep_both)
+        latest, latest_error = seal(preview.latest)
+    return replace(
+        preview,
+        clean=clean,
+        keep_both=both,
+        latest=latest,
+        reference_error=clean_error
+        if clean is not None
+        else (both_error and latest_error),
+        choice_reference_errors={
+            name: error
+            for name, error in (("keep_both", both_error), ("latest", latest_error))
+            if error is not None
+        },
+    )
+
+
+def matches_reference_result(
+    session,
+    preview,
+    candidate,
+    version,
+    *,
+    self_origins,
+    previous_body_md=None,
+):
+    from backend.services.document_reference_merge import authored_reference_snapshot
+    from backend.services.document_references import merged_document_references_hash
+
+    target_refs = authored_reference_snapshot(session, version).values()
+    return merged_document_references_hash(
+        session,
+        version=version,
+        rows=target_refs,
+        body_md=candidate.body_md if previous_body_md is None else previous_body_md,
+        self_origins=self_origins,
+    ) == merged_document_references_hash(
+        session,
+        version=preview.reference_owner,
+        rows=preview.reference_rows,
+        body_md=candidate.body_md,
+        self_origins=self_origins,
     )
 
 
@@ -530,17 +740,28 @@ def merge_write_candidate(
     prepare,
     commit_version_id=None,
     expected_target=_PUBLISHED_PIN,
+    self_origins=None,
 ):
     """Select and verify the exact prepared result used by policy and storage."""
     preview = preview_merge(
-        session, page, version, commit_version_id=commit_version_id, prepare=prepare
+        session,
+        page,
+        version,
+        commit_version_id=commit_version_id,
+        prepare=prepare,
+        self_origins=self_origins,
     )
-    candidate = preview.choose(getattr(request, "on_conflict", None))
     body = getattr(request, "result_body_md", None)
     metadata = getattr(request, "result_page_metadata", None)
-    if body is not None or metadata is not None:
-        candidate = prepare(
-            edit_merge_candidate(candidate, body_md=body, page_metadata=metadata)
+    edited = body is not None or metadata is not None
+    candidate = preview.choose(getattr(request, "on_conflict", None), edited=edited)
+    if edited:
+        candidate = preview.seal_candidate(
+            session,
+            prepare(
+                edit_merge_candidate(candidate, body_md=body, page_metadata=metadata)
+            ),
+            self_origins=self_origins,
         )
     verify_preview(preview, request, candidate, expected_target=expected_target)
     return preview, candidate
@@ -740,51 +961,26 @@ def refresh_draft_review_risk(session, page, version, *, lint_registry=None):
             change_set.risk_level = resolution.risk_level
 
 
-def merge_draft_references(session, *, source, head, target, self_origins=None):
-    """Apply the existing bibliography three-way merge to a mutable result."""
-    from backend.services.document_reference_merge import (
-        merge_authored_document_references,
-    )
-    from backend.services.document_references import (
-        replace_authored_document_references,
-    )
-
-    merged = merge_authored_document_references(session, source=source, head=head)
-    replace_authored_document_references(
-        session, version=target, rows=merged.rows, self_origins=self_origins
-    )
-
-
 def materialize_publication(
-    session, page, version, preview, candidate, *, writer, actor_kind, actor_id
+    session,
+    page,
+    version,
+    preview,
+    candidate,
+    *,
+    writer,
+    actor_kind,
+    actor_id,
+    self_origins,
 ):
     from backend.services.context_lifecycle import (
         CLOSE_REASON_MERGED,
         record_context_decision,
     )
 
-    reference_merge = None
-    if preview.kind != "fast_forward" and page.current_published_version_id:
-        from backend.services.document_reference_merge import (
-            merge_authored_document_references,
-        )
-
-        head = get_in_workspace(
-            session,
-            ContextPageVersion,
-            workspace_id=page.workspace_id,
-            resource_id=page.current_published_version_id,
-        )
-        reference_merge = merge_authored_document_references(
-            session, source=version, head=head
-        )
     if preview.kind == "fast_forward" and version.version_status == "draft":
         target = version
-    elif (
-        preview.kind == "fast_forward"
-        and version.commit_oid
-        and candidate.result_hash == _candidate(snapshot(page, version)).result_hash
-    ):
+    elif preview.reuses_publication_version(page, version, candidate):
         return version
     else:
         if version.version_status == "draft":
@@ -836,15 +1032,21 @@ def materialize_publication(
         )
 
         copy_context_version_references(session, source=version, target=target)
-    if reference_merge is not None:
+    target.body_md = candidate.body_md
+    if preview.reference_owner is not None and (
+        preview.kind != "fast_forward" or target is not version
+    ):
         from backend.services.document_references import (
             replace_authored_document_references,
         )
 
         replace_authored_document_references(
-            session, version=target, rows=reference_merge.rows
+            session,
+            version=target,
+            rows=preview.reference_rows,
+            inherit_deleted_from=version if target is not version else None,
+            self_origins=self_origins,
         )
-    target.body_md = candidate.body_md
     target.content_hash = content_hash(candidate.body_md)
     target.block_map = deepcopy(candidate.block_map)
     target.page_metadata = metadata_dict(candidate.metadata)

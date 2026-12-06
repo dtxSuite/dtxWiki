@@ -22,6 +22,7 @@ from backend.models import (
     WorkspaceMembership,
     WorkspaceTreeNode,
 )
+from backend.models.library import LibraryItemTombstone
 from backend.policy.auth import ActorContext, get_rest_actor
 from backend.repositories import context_page_repo
 from backend.services.context_lifecycle import apply_context_publication
@@ -3690,11 +3691,20 @@ def test_publish_binds_the_shown_review_and_diffs_the_publish_result(page_servic
     client = make_client(page_service)
     base = "# Steps\n\nalpha\n\nbeta\n"
     page = create_published_page(client, page_service, title="Steps", body_md=base)
+    source = create_published_page(
+        client, page_service, title="Step source", body_md="# Step source"
+    )
+    workspace_id = default_workspace_id(page_service)
+    missing = f"@cite{{/p/{workspace_id}/{uuid4()}}}"
+    available = f"@cite{{/p/{workspace_id}/{source['id']}}}"
+    deleted_id = uuid4()
+    deleted = f"@cite{{/workspaces/{workspace_id}/library/items/{deleted_id}}}"
+    edited_line = f"alpha A {missing} {available} {deleted}"
     page_url = f"{pages_url(page_service)}/{page['id']}"
     head = _publish_copy(client, page_service, page)
     drafts = []
     for key, body in (
-        ("a", base.replace("alpha", "alpha A")),
+        ("a", base.replace("alpha", edited_line)),
         ("b", base.replace("beta", "beta B")),
     ):
         begun = client.post(
@@ -3708,6 +3718,28 @@ def test_publish_binds_the_shown_review_and_diffs_the_publish_result(page_servic
         assert saved.status_code == 200, saved.text
         drafts.append(saved.json()["data"])
     draft_a, draft_b = drafts
+    # This inline-only deletion snapshot belongs to A, not the new merge
+    # version that will be allocated at publication.
+    with page_service.session_factory.begin() as session:
+        session.add(
+            LibraryItemTombstone(
+                workspace_id=UUID(workspace_id),
+                library_item_id=deleted_id,
+                uri="upload://deleted-step-source",
+                title="Deleted step source",
+                citations=[
+                    {
+                        "citation_type": "document_reference",
+                        "target_id": draft_a["version_id"],
+                        "registration_origin": "inline",
+                        "metadata_present": False,
+                    }
+                ],
+            )
+        )
+    draft_a = client.get(page_url, params={"version_id": draft_a["version_id"]}).json()[
+        "data"
+    ]
 
     def publish(draft, **expected):
         url = f"{page_url}/versions/{draft['version_id']}/publish"
@@ -3726,6 +3758,29 @@ def test_publish_binds_the_shown_review_and_diffs_the_publish_result(page_servic
     published_b = publish(draft_b, expected_review_item_id=None)
     assert published_b.status_code == 200, published_b.text
 
+    def preview(**options):
+        response = client.post(
+            f"{page_url}/merge-preview",
+            json={"version_id": draft_a["version_id"], **options},
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["data"]
+
+    publication = preview()
+    bring_in = preview(commit_version_id=draft_b["version_id"], purpose="bring_in")
+    assert publication["result"]["result_hash"] == bring_in["result"]["result_hash"]
+    assert [(ref["number"], ref["state"]) for ref in bring_in["result_references"]] == [
+        (1, "unavailable"),
+        (2, "available"),
+        (3, "deleted"),
+    ]
+    bibliography = publication["result_references"]
+    assert [(ref["number"], ref["target_id"]) for ref in bibliography] == [
+        (1, source["id"]),
+        (2, None),
+    ]
+    assert bibliography[1]["title"] == "Deleted step source"
+    assert bibliography[1]["state"] == "deleted"
     diff = client.get(
         f"{page_url}/diff",
         params={"to_version_id": draft_a["version_id"], "baseline": "publish_result"},
@@ -3737,12 +3792,13 @@ def test_publish_binds_the_shown_review_and_diffs_the_publish_result(page_servic
     assert shown["published_version_id"] == draft_b["version_id"]
     # The draft is older than the published version it is compared against.
     assert shown["to_version_no"] < shown["from_version_no"]
+    assert shown["references_after"] == bibliography
     changed = [
         line
         for line in shown["lines"]
         if line[:1] in "+-" and line[:3] not in {"+++", "---"}
     ]
-    assert changed == ["-alpha", "+alpha A"]
+    assert changed == ["-alpha", f"+{edited_line}"]
 
     submitted = client.post(
         f"{page_url}/submit-for-review",
@@ -3760,6 +3816,9 @@ def test_publish_binds_the_shown_review_and_diffs_the_publish_result(page_servic
     assert refused.json()["error_code"] == "context_review_changed"
     approved = publish(draft_a, expected_review_item_id=review_id)
     assert approved.status_code == 200, approved.text
+    live = client.get(page_url).json()["data"]
+    assert [{**ref, "metadata_id": None} for ref in live["references"]] == bibliography
+    assert missing in live["body_md"]
     with page_service.session_factory() as session:
         assert session.get(ReviewItem, UUID(review_id)).status == "approved"
         body = context_page_repo.get_page_by_id(session, UUID(page["id"]))

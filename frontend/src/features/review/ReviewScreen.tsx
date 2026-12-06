@@ -35,6 +35,7 @@ import { ContextMergePreviewChanged, contextWriteStateMoved, previewPageMerge, r
 import { isAbortError } from "../../shared/lib/abortError";
 import { useContextMerge } from "../pages/useContextMerge";
 import { mergeOverlapCount } from "../pages/contextMerge";
+import { ContextMergeReferenceLimitError, formatContextMergeReferenceLimit } from "../pages/contextMergeReferenceLimit";
 import { MarkdownView } from "../pages/MarkdownView";
 import type {
   ContextMergeBinding,
@@ -1961,7 +1962,8 @@ export function ReviewScreen() {
                   <details className="review-bulk-merge-preview">
                     <summary>{t("workflow.mergeAutomaticSummary")}</summary>
                     <strong>{selectionMergePreview(item)!.result!.page_metadata.title}</strong>
-                    <MarkdownView body={selectionMergePreview(item)!.result!.body_md} workspaceId={state.workspaceId} />
+                    <MarkdownView body={selectionMergePreview(item)!.result!.body_md}
+                      references={selectionMergePreview(item)?.result_references ?? undefined} workspaceId={state.workspaceId} />
                   </details>
                 ) : null}
                 {item.eligible && !item.will_auto_settle && (item.auto_settled_review_item_ids?.length ?? 0) > 0 ? (
@@ -2551,7 +2553,11 @@ function useContextApprovalPreview(review: ReviewItem | null, workspaceId: strin
  */
 function ContextApprovalResult({ preview, workspaceId }: { preview: ContextMergePreview | null; workspaceId: string }) {
   const { t } = useTranslation("review");
+  const { t: tContext } = useTranslation("context");
   const value = preview;
+  if (value?.reference_limit) {
+    return <StatusBanner tone="warning">{formatContextMergeReferenceLimit(tContext, value.reference_limit)}</StatusBanner>;
+  }
   if (value?.kind === "automatic_merge" && value.result) {
     return (
       <StatusBanner tone="info">
@@ -2559,7 +2565,7 @@ function ContextApprovalResult({ preview, workspaceId }: { preview: ContextMerge
           <span>{t("workflow.mergeAutomaticNotice")}</span>
           <details>
             <summary>{t("workflow.mergeAutomaticShow")}</summary>
-            <MarkdownView body={value.result.body_md} workspaceId={workspaceId} />
+            <MarkdownView body={value.result.body_md} references={value.result_references ?? undefined} workspaceId={workspaceId} />
           </details>
         </div>
       </StatusBanner>
@@ -3698,6 +3704,7 @@ function isChatOwnerUnresolvable(error: unknown): boolean {
 }
 
 function reviewErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ContextMergeReferenceLimitError) return error.message;
   if (!(error instanceof ApiError)) return fallback;
   const code = error.body.error_code;
   if (i18n.exists(`shell:apiErrors.${code}`)) return error.displayMessage;

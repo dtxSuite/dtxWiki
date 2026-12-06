@@ -9,11 +9,14 @@ from backend.models.context import ContextPageVersion, ContextVersionHistoryPare
 from backend.models.tree import WorkspaceTreeNode
 from backend.models.workspace import Workspace
 from backend.policy.auth import ActorContext
+from backend.services import document_references
 from backend.services.domain_read import DomainReadService
-from backend.services.read_errors import StaleBaseVersionError
+from backend.services.read_errors import ReadValidationError, StaleBaseVersionError
 
 
-def test_shared_drafts_merge_independently_and_keep_closed_commits(page_service):
+def test_shared_drafts_merge_independently_and_keep_closed_commits(
+    page_service, monkeypatch
+):
     # Transition-budget exception: one persisted publication/review traversal
     # proves independent shared branches, stale merge decisions and immutable
     # closed Git parents. A pure merge test cannot expose DB head changes or a
@@ -153,19 +156,68 @@ def test_shared_drafts_merge_independently_and_keep_closed_commits(page_service)
     assert "Last continued after merge." in continued.body_md
 
     conflict_left, conflict_right = independent_pair(combined.page.version_id)
+
+    def inline_citation(slug):
+        target = page_service.write_page(
+            workspace_slug="default",
+            slug=slug,
+            title=slug,
+            body_md=f"# {slug}\n",
+            actor_kind="human",
+            actor_id=actor,
+            actor_provenance="browser_session",
+        )
+        return f"@cite{{/p/{workspace_id}/{target.id}}}"
+
+    left_citation = inline_citation("left-merge-reference")
+    right_citation = inline_citation("right-merge-reference")
     conflict_left = save(
         conflict_left,
-        conflict_left.body_md.replace("Middle paragraph.", "Middle from left."),
+        conflict_left.body_md.replace(
+            "Middle paragraph.", f"Middle from left. {left_citation}"
+        ),
     )
     conflict_right = save(
         conflict_right,
-        conflict_right.body_md.replace("Middle paragraph.", "Middle from right."),
+        conflict_right.body_md.replace(
+            "Middle paragraph.", f"Middle from right. {right_citation}"
+        ),
     )
     publish(conflict_left, preview(conflict_left))
-    conflict_preview = preview(conflict_right)
-    assert conflict_preview["kind"] == "conflict"
-    resolved = publish(conflict_right, conflict_preview, "latest")
+    with monkeypatch.context() as limits:
+        limits.setattr(document_references, "MAX_DOCUMENT_REFERENCES", 1)
+        conflict_preview = preview(conflict_right)
+        assert conflict_preview["kind"] == "conflict"
+        assert "reference_limit" not in conflict_preview
+        assert conflict_preview["keep_both"]["reference_limit"] == {
+            "count": 2,
+            "limit": 1,
+        }
+        blocked = page_service.preview_context_merge(
+            initial.id, conflict_right.version_id, workspace_id, on_conflict="keep_both"
+        )
+        assert blocked["reference_limit"] == {"count": 2, "limit": 1}
+        assert blocked["result"] is None
+        with pytest.raises(ReadValidationError) as error:
+            publish(conflict_right, conflict_preview, "keep_both")
+        assert error.value.error_code == "reference_limit_exceeded"
+        edited = page_service.preview_context_merge(
+            initial.id,
+            conflict_right.version_id,
+            workspace_id,
+            on_conflict="keep_both",
+            body_md=conflict_preview["keep_both"]["body_md"].replace(left_citation, ""),
+        )
+        assert "reference_limit" not in edited and len(edited["result_references"]) == 1
+        latest_preview = page_service.preview_context_merge(
+            initial.id, conflict_right.version_id, workspace_id, on_conflict="latest"
+        )
+        assert latest_preview["result"] == conflict_preview["latest"]
+        assert len(latest_preview["result_references"]) == 1
+        resolved = publish(conflict_right, latest_preview, "latest")
     assert "Middle from right." in resolved.page.body_md
+    assert right_citation in resolved.page.body_md
+    assert left_citation not in resolved.page.body_md
 
     # Bringing the published version into a draft is bound to the result the
     # person saw, edits included: an unedited result's hash is refused, and the

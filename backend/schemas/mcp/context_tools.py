@@ -7,6 +7,7 @@ from backend.schemas.common import WIRE_EXPLICIT_FIELD, MCPResultEnvelope
 from backend.schemas.context_edit import EditOperation
 from backend.schemas.context_merge import (
     ContextMergeCandidate,
+    ContextMergeReferenceLimit,
 )
 from backend.schemas.context_write import (
     ReferenceCommand,
@@ -14,6 +15,7 @@ from backend.schemas.context_write import (
     SubmitFeedbackRequest,
     SubmitFeedbackResult,
 )
+from backend.schemas.document_reference import ReferenceView
 from backend.schemas.edit_receipt import EditReceipt
 from backend.schemas.input_policy import InputRequest
 from backend.schemas.mcp.page_input import MCPPageInput, validate_typed_target
@@ -353,6 +355,13 @@ class _ContextMergeInput(InputRequest):
 
 class PreviewContextMergeInput(_ContextMergeInput):
     commit_version_id: UUID | None = _COMMIT_VERSION_ID_FIELD
+    purpose: Literal["publish", "bring_in"] | None = Field(
+        default=None,
+        description=(
+            "Selects the reference preview. Defaults to bring_in when "
+            "commit_version_id is set and publish otherwise."
+        ),
+    )
     body_md: str | None = Field(default=None, max_length=BODY_MD_MAX_LENGTH)
     page_metadata: PageMetadataPatch | None = Field(
         default=None,
@@ -371,7 +380,7 @@ class PreviewContextMergeResult(BaseModel):
     parent_version_ids: list[UUID]
     kind: Literal["fast_forward", "automatic_merge", "conflict"]
     # What publish_context_edit publishes for the same on_conflict and edits;
-    # null only for a conflict without a choice.
+    # null for a conflict without a choice or a result over the reference limit.
     result: ContextMergeCandidate | None = Field(json_schema_extra=WIRE_EXPLICIT_FIELD)
     # The two choices, sent only for a conflict.
     keep_both: ContextMergeCandidate | None = None
@@ -380,6 +389,8 @@ class PreviewContextMergeResult(BaseModel):
     base_conflicted: bool
     latest_side: Literal["ours", "theirs"]
     offset_unit: Literal["unicode_code_points"]
+    reference_limit: ContextMergeReferenceLimit | None = None
+    result_references: list[ReferenceView] | None = None
 
     model_config = ConfigDict(extra="forbid")
 

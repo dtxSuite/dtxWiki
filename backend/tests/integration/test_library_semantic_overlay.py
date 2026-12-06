@@ -673,16 +673,23 @@ def test_library_delete_breaks_overlay_pointer_and_removes_owned_row(
 
         # Reuse this deletion lifecycle to prove that copy-on-edit plus final
         # publication updates only the new version's deleted-source snapshot.
-        # Keep a live citation first to detect stale numbering as well as spans.
+        # A missing inline target stays in the draft but gets no number in
+        # either the publication preview or the stored publication.
         from backend.repositories.document_reference import copy_document_references
+        from backend.services.context_draft_workflow import preview_merge
         from backend.services.document_references import (
             publish_document_references,
             read_document_references,
+            replace_authored_document_references,
         )
 
         original_snapshots = list(tombstone.citations)
+        missing_token = f"@cite{{/p/{workspace_id}/{uuid4()}}}"
         live_token = f"@cite{{/p/{workspace_id}/{page.id}}}"
-        body = f"# Moved 😀\n\n{live_token}\n\nShifted {token} and {token}"
+        body = (
+            f"# Moved 😀\n\n{missing_token}\n\n{live_token}\n\n"
+            f"Shifted {token} and {token}"
+        )
         editing = ContextPageVersion(
             workspace_id=workspace_id,
             page_id=page.id,
@@ -699,6 +706,47 @@ def test_library_delete_breaks_overlay_pointer_and_removes_owned_row(
         session.flush()
         copy_document_references(session, source=owner, target=editing)
         session.flush()
+        # Dropping authored metadata does not remove inline evidence.
+        replace_authored_document_references(session, version=editing, rows=())
+        # Metadata-only snapshots keep their registration order. Both their
+        # insertion order and their Library IDs put the second one first.
+        for item_id, order, title in (
+            (UUID(int=1), 2, "Later registration"),
+            (UUID(int=2), 1, "Earlier registration"),
+        ):
+            session.add(
+                LibraryItemTombstone(
+                    workspace_id=workspace_id,
+                    library_item_id=item_id,
+                    uri=f"upload://{item_id}",
+                    title=title,
+                    citations=[
+                        {
+                            "citation_type": "document_reference",
+                            "target_id": str(editing.id),
+                            "registration_origin": "metadata",
+                            "metadata_present": True,
+                            "sort_order": order,
+                        }
+                    ],
+                )
+            )
+        session.flush()
+        preview = preview_merge(session, page, editing)
+        assert preview.kind == "fast_forward"
+        bring_in_references = preview.result_reference_views(
+            session, page=page, actor=actor, self_origins=None, purpose="bring_in"
+        )
+        assert [(r["state"], r["number"]) for r in bring_in_references] == [
+            ("unavailable", 1),
+            ("available", 2),
+            ("deleted", 3),
+            ("deleted", 4),
+            ("deleted", 5),
+        ]
+        preview_references = preview.result_reference_views(
+            session, page=page, actor=actor, self_origins=None, purpose="publish"
+        )
         publish_document_references(session, version=editing, actor=actor)
         owner.version_status = "superseded_snapshot"
         session.flush()
@@ -710,6 +758,24 @@ def test_library_delete_breaks_overlay_pointer_and_removes_owned_row(
         deleted = next(value for value in references if value.state == "deleted")
         starts = [body.index(token), body.rindex(token)]
         assert deleted.number == 2 and deleted.inline_count == 2
+        assert not deleted.metadata_present
+        assert missing_token in editing.body_md
+        assert [
+            (r["target_id"], r["number"], r["state"]) for r in preview_references
+        ] == [
+            (str(page.id), 1, "available"),
+            (None, 2, "deleted"),
+            (None, 3, "deleted"),
+            (None, 4, "deleted"),
+        ]
+        assert (
+            [r["title"] for r in preview_references[2:]]
+            == [r.title for r in references[2:]]
+            == ["Earlier registration", "Later registration"]
+        )
+        assert preview_references[1] == deleted.model_copy(
+            update={"metadata_id": None}
+        ).model_dump(mode="json")
         assert [(value.start, value.end) for value in deleted.occurrences] == [
             (start, start + len(token)) for start in starts
         ]

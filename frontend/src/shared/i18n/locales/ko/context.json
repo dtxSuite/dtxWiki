@@ -403,6 +403,7 @@
   },
   "merge": {
     "title": "변경 내용 병합",
+    "referenceLimit": "병합하면 참조가 {{count}}개가 되어 한도 {{limit}}개를 넘습니다. 이 초안에서 참조를 {{excess}}개 이상 지운 뒤 다시 병합하세요.",
     "someone": "다른 사람",
     "sides": {
       "mine": "내 변경",
