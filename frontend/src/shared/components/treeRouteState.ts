@@ -99,6 +99,31 @@ function defaultExpandedNodeIds(
   return expanded;
 }
 
+/**
+ * `expanded` plus `revealIds`, both limited to the ids `nodes` contains.
+ * Returns the same array when nothing changes, so a caller applying it to the
+ * latest expansion state can skip the re-render and the storage write.
+ */
+export function nextExpandedNodeIds(
+  expanded: string[],
+  { nodes, revealIds = [] }: { nodes?: TreeNodePayload[]; revealIds?: Array<string | null> },
+): string[] {
+  const nodeIds = nodes ? new Set(nodes.map((node) => node.id)) : null;
+  const exists = (nodeId: string) => !nodeIds || nodeIds.has(nodeId);
+  const kept = nodeIds ? expanded.filter(exists) : expanded;
+  const added = revealIds.filter(
+    (nodeId, index): nodeId is string =>
+      !!nodeId &&
+      exists(nodeId) &&
+      !kept.includes(nodeId) &&
+      revealIds.indexOf(nodeId) === index,
+  );
+  if (kept.length === expanded.length && added.length === 0) {
+    return expanded;
+  }
+  return [...kept, ...added];
+}
+
 export function writeExpandedNodeIdsToStorage(
   storageKey: TreeExpansionStorageKey,
   nodeIds: string[],

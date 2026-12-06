@@ -36,6 +36,7 @@
     "loadDetail": "The Library item could not be loaded. Try again.",
     "moveTreeNode": "The Library item could not be moved. Try again.",
     "reorderTreeNode": "The Library item could not be reordered. Try again.",
+    "refreshTree": "The Library tree could not be refreshed. Try again.",
     "upload": "The Library file could not be uploaded. Try again.",
     "itemUnavailable": "That Library item is no longer available. It was removed from the list.",
     "folderParentUnavailable": "The parent folder is unavailable in this workspace."

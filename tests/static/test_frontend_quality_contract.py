@@ -495,7 +495,7 @@ def test_tree_rail_drag_drop_move_contract():
         ".tree-row.tree-row-drop-target",
     )
 
-    edit_gated_drop = "onDropNode={canEdit ? moveTreeNodeByDrop : undefined}"
+    edit_gated_drop = "onDropNode={canEdit ? treeEdits.moveByDrop : undefined}"
     assert "const TREE_NODE_DRAG_DATA" in tree_rail_source
     assert "onDropNode" in tree_rail_source
     assert "isTreeDescendant(orderedNodes" in tree_rail_source

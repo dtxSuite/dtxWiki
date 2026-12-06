@@ -1566,7 +1566,24 @@ describe("AgentScreen", () => {
 
   it("supports Agent tree rename, move, and delete from the context menu", async () => {
     let folderTitle = "Research Agents";
+    let moved = false;
     let deleted = false;
+    const ARCHIVE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb6";
+    const OLD_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb7";
+    const movedFolder = () => ({
+      ...folderNode("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb5", folderTitle, "research-agents", OLD_ID),
+      breadcrumb: [
+        { id: ARCHIVE_ID, section: "agent", title: "Archive", slug: "archive", node_kind: "folder" },
+        { id: OLD_ID, section: "agent", title: "Old", slug: "old", node_kind: "folder" },
+        {
+          id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb5",
+          section: "agent",
+          title: folderTitle,
+          slug: "research-agents",
+          node_kind: "folder",
+        },
+      ],
+    });
     const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
       const url = input.toString();
       if (url === `${BASE}/api/v1/workspaces`) {
@@ -1585,17 +1602,20 @@ describe("AgentScreen", () => {
             deleted
               ? [folderNode("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3", "Persona", "persona", null, [], true, 0)]
               : [
-                  folderNode("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3", "Persona", "persona", null, [], true, 1),
-                  folderNode(
-                    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb5",
-                    folderTitle,
-                    "research-agents",
-                    "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3",
-                    ["Persona"],
-                    false,
-                    0,
-                  ),
-                  folderNode("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb6", "Archive", "archive", null, [], false, 0),
+                  folderNode("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3", "Persona", "persona", null, [], true, moved ? 0 : 1),
+                  moved
+                    ? movedFolder()
+                    : folderNode(
+                        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb5",
+                        folderTitle,
+                        "research-agents",
+                        "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3",
+                        ["Persona"],
+                        false,
+                        0,
+                      ),
+                  folderNode(ARCHIVE_ID, "Archive", "archive", null, [], false, 1),
+                  folderNode(OLD_ID, "Old", "old", ARCHIVE_ID, ["Archive"], false, moved ? 1 : 0),
                 ],
           ),
         });
@@ -1613,9 +1633,8 @@ describe("AgentScreen", () => {
         url === `${BASE}/api/v1/workspaces/${WORKSPACE_ID}/tree/move` &&
         init?.method === "POST"
       ) {
-        return jsonResponse({
-          data: folderNode("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb5", folderTitle, "research-agents", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb3", ["Persona"]),
-        });
+        moved = true;
+        return jsonResponse({ data: movedFolder() });
       }
       if (
         url === `${BASE}/api/v1/workspaces/${WORKSPACE_ID}/tree/nodes/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb5` &&
@@ -1632,10 +1651,12 @@ describe("AgentScreen", () => {
     render(
       <MemoryRouter initialEntries={[`/workspaces/${WORKSPACE_ID}/agent`]}>
         <AgentScreen />
+        <AgentNavigationProbe />
       </MemoryRouter>,
     );
 
     await userEvent.click(await screen.findByRole("button", { name: "Expand Persona" }));
+    const navigationKey = screen.getByTestId("agent-navigation-key").textContent;
     await userEvent.click(await screen.findByRole("button", { name: "Open actions for Research Agents" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Rename" }));
     const renameDialog = await screen.findByRole("dialog", { name: "Rename" });
@@ -1655,12 +1676,21 @@ describe("AgentScreen", () => {
     // the sort key, so the dialog keeps Move disabled until a new parent is picked.
     expect(within(moveDialog).getByRole("button", { name: "Move" })).toBeDisabled();
     await userEvent.click(within(moveDialog).getByRole("button", { name: "Target parent" }));
+    await userEvent.click(within(moveDialog).getByRole("button", { name: "Expand Archive" }));
     await userEvent.click(
-      within(moveDialog).getByRole("treeitem", { name: /Archive/ }),
+      within(moveDialog).getByRole("treeitem", { name: /Old/ }),
     );
     await userEvent.click(within(moveDialog).getByRole("button", { name: "Move" }));
 
-    await screen.findByRole("button", { name: "Open actions for Research Unit" });
+    // The destination sits inside the collapsed Archive folder: the rail opens
+    // the whole path above the moved folder, so it stays in view.
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Move Research Unit" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("button", { name: "Collapse Archive" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open actions for Research Unit" })).toBeInTheDocument();
+    // Rename and move only edit the tree: neither opens the edited folder.
+    expect(screen.getByTestId("agent-navigation-key")).toHaveTextContent(navigationKey ?? "");
     await userEvent.click(screen.getByRole("button", { name: "Open actions for Research Unit" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
     const deleteDialog = await screen.findByRole("dialog", { name: "Delete Research Unit" });
@@ -1678,7 +1708,7 @@ describe("AgentScreen", () => {
         call[0] === `${BASE}/api/v1/workspaces/${WORKSPACE_ID}/tree/move` &&
         call[1]?.method === "POST" &&
         JSON.parse(String(call[1]?.body)).reason === "Reorder agent folders" &&
-        JSON.parse(String(call[1]?.body)).new_parent_id === "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb6",
+        JSON.parse(String(call[1]?.body)).new_parent_id === OLD_ID,
     )).toBe(true);
     expect(fetchMock.mock.calls.some(
       (call) =>
