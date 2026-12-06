@@ -3773,6 +3773,11 @@
             ],
             "title": "Assistant Message"
           },
+          "can_control": {
+            "default": false,
+            "title": "Can Control",
+            "type": "boolean"
+          },
           "can_search": {
             "default": false,
             "title": "Can Search",

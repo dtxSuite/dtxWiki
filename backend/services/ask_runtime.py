@@ -152,6 +152,7 @@ class AskRuntime:
         self._queues: dict[UUID, deque[_Job]] = {}
         self._workers: set[asyncio.Task[None]] = set()
         self._accepting: set[asyncio.Task[Any]] = set()
+        service.reader.controls = self._controls
 
     # Requests -------------------------------------------------------------
 
@@ -272,9 +273,12 @@ class AskRuntime:
         evidence it is written from.
         """
 
-        # Taken before the first read, so a change after it is not missed.
-        job = self._jobs.get(turn_id)
-        seen_version = job.state_version if job is not None else 0
+        # A shared reader may subscribe just after the question commits, while
+        # acceptance still holds the lock to register its job. Wait before
+        # taking the initial job version so its changes cannot be missed.
+        async with self._write:
+            job = self._jobs.get(turn_id)
+            seen_version = job.state_version if job is not None else 0
         # The route checked access with ``get_turn`` before the stream opened.
         detail = await run_in_threadpool(
             self._reread_turn, factory, workspace_id, turn_id, actor
@@ -367,7 +371,7 @@ class AskRuntime:
             job = _Job(workspace_id, detail.id, factory, actor, request)
             self._jobs[job.turn_id] = job
             self._session_queue(session_id).append(job)
-            return detail, job
+            return detail.model_copy(update={"can_control": True}), job
 
     def _store_question(
         self,
@@ -488,7 +492,7 @@ class AskRuntime:
             self._jobs[again.turn_id] = again
             self._cancel(job)
             self._session_queue(detail.ask_session_id).appendleft(again)
-            return detail
+            return detail.model_copy(update={"can_control": True})
 
     def _store_steer(
         self,
@@ -501,6 +505,8 @@ class AskRuntime:
     ) -> tuple[AskTurnDetail, Literal["stored", "sent", "asked again"]]:
         validate_request_inputs(request)
         request.user_message = _validate_user_message(request.user_message)
+        if job is not None:
+            _controllable(job, workspace_id, actor)
         with factory.begin() as session:
             turn = self._locked_turn(session, workspace_id, turn_id)
             # A request id is the session's idempotency key, as for questions:
@@ -525,8 +531,7 @@ class AskRuntime:
                 return self.service.reader.get_turn(
                     session, workspace_id, asked_again, actor
                 ), "stored"
-            job = _controllable(job, workspace_id, actor)
-            if not _running(turn):
+            if job is None or not _running(turn):
                 raise _turn_changed()
             if job.takes_steering:
                 turn.steering_messages = [
@@ -771,6 +776,12 @@ class AskRuntime:
                 ]
 
     # Shared helpers -----------------------------------------------------------
+
+    def _controls(self, workspace_id: UUID, turn_id: UUID, actor: ActorContext) -> bool:
+        job = self._jobs.get(turn_id)
+        return (
+            job is not None and job.workspace_id == workspace_id and job.owned_by(actor)
+        )
 
     @staticmethod
     def _visible(

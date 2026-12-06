@@ -45,7 +45,11 @@ make frontend-dev       # Vite dev server (21173, HMR)
 ```
 
 Settings > Labs의 Ask, Agent, Workspace Knowledge Map은 workspace마다 기본적으로
-꺼져 있습니다. Workspace Owner만 Labs에서 기능을 설정하고 사용할 수 있습니다.
+꺼져 있습니다. Workspace Owner가 Labs 설정을 저장합니다. Ask를 켜면 멤버는
+자신의 읽기 권한으로 질문할 수 있으며, 읽기 범위만 가진 Workspace API 키도
+질문에 사용할 수 있습니다. 답변을 Context에 저장하려면 editor 이상, Ask 트리를
+변경하려면 owner 권한이 필요합니다. Agent와 Workspace Knowledge Map은 owner가
+사용합니다.
 Labs의 실험 기능 카드에서 Ask 검색 모드를 관리하고, 별도의 Knowledge graph
 카드에서 지식 지도와 관계 신호를 관리합니다.
 변경 사항은 Save changes를 누르면 서버에 저장되며 해당 workspace에 적용됩니다.

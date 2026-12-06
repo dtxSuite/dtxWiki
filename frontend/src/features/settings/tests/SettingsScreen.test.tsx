@@ -9219,7 +9219,7 @@ describe("SettingsScreen", () => {
     window.localStorage.setItem("dtxwiki:labs:user-1", JSON.stringify({ ask: true, agent: true, knowledgeMap: true }));
     mockFetch(fixture);
     render(<MemoryRouter initialEntries={[`/workspaces/${WORKSPACE_ID}/settings?section=labs`]}><SettingsScreen /></MemoryRouter>);
-    expect(await screen.findByText("Only workspace administrators can manage and use Labs features.")).toBeInTheDocument();
+    expect(await screen.findByText("Only workspace administrators can change Labs settings.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("navigation", { name: "Settings sections" })).toBeInTheDocument());
     expect(within(screen.getByRole("navigation", { name: "Settings sections" })).queryByRole("button", { name: /^Labs/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();

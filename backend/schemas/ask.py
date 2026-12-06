@@ -115,6 +115,8 @@ class AskTurnDetail(BaseModel):
     selection: AskModelSelection | None = None
     steering_messages: list[AskSteeringMessage] = Field(default_factory=list)
     can_search: bool = False
+    # Whether the reader asked this live turn, so may stop or steer it.
+    can_control: bool = False
     created_at: datetime
     started_at: datetime | None = None
     # Backend-only field (not surfaced in the frontend operations type); keep a

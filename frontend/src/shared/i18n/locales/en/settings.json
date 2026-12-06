@@ -1146,7 +1146,7 @@
     "labs": {
       "askEnabled": {
         "label": "Ask",
-        "hint": "Allow workspace administrators to use Ask in this workspace."
+        "hint": "Allow members to use Ask in this workspace."
       },
       "agentEnabled": {
         "label": "Agent",
@@ -2130,8 +2130,8 @@
     "type": "Type"
   },
   "labs": {
-    "description": "These experimental features are available only to workspace administrators. Changes apply to this workspace after you save.",
-    "ownerOnly": "Only workspace administrators can manage and use Labs features.",
+    "description": "Workspace administrators turn these experimental features on. Ask is open to every member. Agent and Knowledge Map are available to administrators. Changes apply to this workspace after you save.",
+    "ownerOnly": "Only workspace administrators can change Labs settings.",
     "loading": "Loading workspace Labs settings…"
   },
   "userDeletion": {

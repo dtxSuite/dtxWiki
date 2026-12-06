@@ -63,7 +63,7 @@ describe("AskScreen", () => {
     vi.restoreAllMocks();
     window.localStorage.removeItem("dtxwiki:workspace-layout:ask:inspector");
     window.localStorage.removeItem(MODEL_STORAGE_KEY);
-    askWorkspace.current = { selectedWorkspace: { role: "owner" } };
+    askWorkspace.current = { selectedWorkspace: { id: WORKSPACE_ID, role: "owner" } };
   });
 
   it("keeps the composer in the content flow without a synthetic spacer", () => {
@@ -1861,11 +1861,25 @@ describe("AskScreen", () => {
     });
   });
 
-  it("hides composer, create, and save affordances for a viewer", async () => {
-    askWorkspace.current = { selectedWorkspace: { role: "viewer" } };
-    mockFetch((url) => {
+  it("lets a viewer ask a question in the route workspace without saving answers to Context", async () => {
+    askWorkspace.current = {
+      selectedWorkspace: { id: "other-workspace", role: "owner" },
+      workspaces: [{ id: WORKSPACE_ID, role: "viewer" }],
+    };
+    // Another member's question is still running: only its asker may stop
+    // or steer it, and a new question waits behind it.
+    const othersTurn = askTurn({
+      id: "others-running", turn_no: 2, user_message: "Their question", assistant_message: null,
+      status: "pending", can_control: false,
+    });
+    const othersQueuedTurn = askTurn({
+      id: "others-queued", turn_no: 3, user_message: "Their next question", assistant_message: null,
+      status: "queued", can_control: false,
+    });
+    let sentBody: unknown;
+    mockFetch((url, init) => {
       if (url === `${BASE}/api/v1/workspaces`) {
-        return { data: { current_workspace_id: WORKSPACE_ID, workspaces: [{ id: WORKSPACE_ID, slug: "default", default_language: "en", role: "owner" }] } };
+        return { data: { current_workspace_id: WORKSPACE_ID, workspaces: [{ id: WORKSPACE_ID, slug: "default", default_language: "en", role: "viewer" }] } };
       }
       if (url === `${BASE}/api/v1/workspaces/${WORKSPACE_ID}/ask/sessions`) {
         return { data: { items: [sessionRef()], date_buckets: [], next_cursor: null } };
@@ -1878,12 +1892,19 @@ describe("AskScreen", () => {
         };
       }
       if (url === `${BASE}/api/v1/workspaces/${WORKSPACE_ID}/ask/sessions/${SESSION_ID}`) {
-        return { data: sessionDetail() };
+        return { data: sessionDetail([askTurn(), othersTurn, othersQueuedTurn]) };
+      }
+      if (url.startsWith(`${BASE}/api/v1/workspaces/${WORKSPACE_ID}/ask/turns/`) && url.endsWith("/stream")) {
+        return new Response(new ReadableStream({}), { headers: { "Content-Type": "text/event-stream" } });
+      }
+      if (url === `${BASE}/api/v1/workspaces/${WORKSPACE_ID}/ask/sessions/${SESSION_ID}/turns/stream` && init?.method === "POST") {
+        sentBody = JSON.parse(String(init.body));
+        return { data: askTurn({ id: "turn-2", turn_no: 4, user_message: "What changed?", status: "queued", assistant_message: null }) };
       }
       throw new Error(`Unexpected request: ${url}`);
     });
 
-    render(
+    const view = render(
       <MemoryRouter initialEntries={[`/workspaces/${WORKSPACE_ID}/ask/${SESSION_ID}`]}>
         <AskScreen />
       </MemoryRouter>,
@@ -1894,19 +1915,42 @@ describe("AskScreen", () => {
     ).toBeInTheDocument();
     // existing sessions and turns stay browsable
     expect(screen.getByLabelText("Ask history")).toHaveTextContent("Research Ask");
-    // every write affordance is hidden for viewers
-    expect(screen.queryByRole("button", { name: "New" })).toBeNull();
+    expect(screen.getByRole("button", { name: "New" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Save answer" })).toBeNull();
-    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    expect(screen.getByText("Their question")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop generation" })).toBeNull();
+    expect(screen.getByText("Their next question")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel queued question" })).toBeNull();
+    await chooseTestModel();
+    await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "What changed?");
+    expect(screen.queryByRole("button", { name: "Add instruction" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Queue next question" }));
+    expect(await screen.findByRole("button", { name: "Cancel queued question", description: "What changed?" })).toBeInTheDocument();
+    expect(sentBody).toEqual(expect.objectContaining({ selection: TEST_SELECTION }));
+    expect(screen.queryByRole("button", { name: "Save answer" })).toBeNull();
+
+    askWorkspace.current = {
+      selectedWorkspace: { id: "other-workspace", role: "owner" },
+      workspaces: [{ id: WORKSPACE_ID, role: "editor" }],
+    };
+    view.rerender(
+      <MemoryRouter initialEntries={[`/workspaces/${WORKSPACE_ID}/ask/${SESSION_ID}`]}>
+        <AskScreen />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("button", { name: "Save answer" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Stop generation" })).toBeNull();
+    await userEvent.type(screen.getByRole("textbox", { name: "Message" }), "Another question");
+    expect(screen.queryByRole("button", { name: "Add instruction" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Cancel queued question" })).toHaveLength(1);
   });
 
-  it("does not auto-create a session for a viewer on the new-ask route", async () => {
-    askWorkspace.current = { selectedWorkspace: { role: "viewer" } };
+  it("creates a session for a viewer from the new-ask intent", async () => {
+    askWorkspace.current = { selectedWorkspace: { id: WORKSPACE_ID, role: "viewer" } };
     let createCount = 0;
     mockFetch((url, init) => {
       if (url === `${BASE}/api/v1/workspaces`) {
-        return { data: { current_workspace_id: WORKSPACE_ID, workspaces: [{ id: WORKSPACE_ID, slug: "default", default_language: "en", role: "owner" }] } };
+        return { data: { current_workspace_id: WORKSPACE_ID, workspaces: [{ id: WORKSPACE_ID, slug: "default", default_language: "en", role: "viewer" }] } };
       }
       if (
         url === `${BASE}/api/v1/workspaces/${WORKSPACE_ID}/ask/sessions` &&
@@ -1921,22 +1965,21 @@ describe("AskScreen", () => {
       if (url === `${BASE}/api/v1/workspaces/${WORKSPACE_ID}/tree?section=context`) {
         return { data: [] };
       }
+      if (url === `${BASE}/api/v1/workspaces/${WORKSPACE_ID}/ask/sessions/${SESSION_ID}`) {
+        return { data: sessionDetail() };
+      }
       throw new Error(`Unexpected request: ${url}`);
     });
 
     render(
-      <MemoryRouter initialEntries={[`/workspaces/${WORKSPACE_ID}/ask`]}>
+      <MemoryRouter initialEntries={[`/workspaces/${WORKSPACE_ID}/ask?new=viewer-question`]}>
         <AskScreen />
       </MemoryRouter>,
     );
 
-    expect(await screen.findByRole("heading", { name: "No Ask history yet" }))
-      .toBeInTheDocument();
-    // empty state keeps read-only workflow links but no create button
-    expect(screen.getAllByRole("link", { name: "Open Library" })[0])
-      .toHaveAttribute("href", `/workspaces/${WORKSPACE_ID}/library`);
-    expect(screen.queryByRole("button", { name: "New" })).toBeNull();
-    expect(createCount).toBe(0);
+    expect(await screen.findByText(/Context-first retrieval summary/)).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeEnabled();
+    expect(createCount).toBe(1);
   });
 
   it("shows workflow actions when no ask sessions exist", async () => {
@@ -2864,6 +2907,7 @@ function askTurn(overrides: Partial<AskTurnDetail> = {}): AskTurnDetail {
     promotion_state: "not_promoted",
     status: "completed",
     can_search: false,
+    can_control: true,
     created_at: "2026-05-09T00:00:00Z",
     retrieval_trace: [],
     tried_lanes: [],

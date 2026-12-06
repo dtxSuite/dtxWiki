@@ -427,21 +427,22 @@ REST_REQUIRED_SCOPES: dict[tuple[str, str], tuple[str, ...]] = {
         "DELETE",
         "/api/v1/workspaces/{workspace_id}/library/items/{library_item_id}",
     ): ("draft-write",),
-    ("POST", "/api/v1/workspaces/{workspace_id}/ask/sessions"): ("draft-write",),
+    # Asking is reading: every member who may read the workspace may ask.
+    ("POST", "/api/v1/workspaces/{workspace_id}/ask/sessions"): ("read",),
     (
         "POST",
         "/api/v1/workspaces/{workspace_id}/ask/sessions/{ask_session_id}/turns/stream",
-    ): ("draft-write",),
+    ): ("read",),
     ("POST", "/api/v1/workspaces/{workspace_id}/ask/turns/{ask_turn_id}/stop"): (
-        "draft-write",
+        "read",
     ),
     ("POST", "/api/v1/workspaces/{workspace_id}/ask/turns/{ask_turn_id}/steer"): (
-        "draft-write",
+        "read",
     ),
     (
         "POST",
         "/api/v1/workspaces/{workspace_id}/ask/sessions/{ask_session_id}/turns",
-    ): ("draft-write",),
+    ): ("read",),
     (
         "POST",
         "/api/v1/workspaces/{workspace_id}/ask/turns/{ask_turn_id}/promote",

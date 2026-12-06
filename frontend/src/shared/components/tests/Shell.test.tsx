@@ -150,22 +150,28 @@ describe("Shell", () => {
     expect(screen.getByTestId("location")).toHaveTextContent("/workspaces/11111111-1111-4111-8111-111111111111/dashboard");
   });
 
-  it("hides write-only Shell controls for viewer-role members", async () => {
+  it("shows enabled Ask without write-only Shell controls for a viewer", async () => {
     window.localStorage.setItem("dtxwiki:labs:user-1", JSON.stringify({ agent: true, chats: true }));
+    savedLabs = { ask_enabled: true, agent_enabled: true, workspace_map_enabled: true };
     mockSession(true, [
       { ...workspace("11111111-1111-4111-8111-111111111111", "Default", "en"), role: "viewer" },
     ]);
     renderShell();
 
     const sidebar = await screen.findByRole("navigation", { name: "Sidebar" });
-    await waitFor(() => {
-      expect(within(sidebar).queryByText("Chats")).not.toBeInTheDocument();
-    });
+    expect((await within(sidebar).findByText("Ask")).closest("a")).toHaveAttribute(
+      "href", "/workspaces/11111111-1111-4111-8111-111111111111/ask",
+    );
+    expect(within(sidebar).queryByText("Chats")).not.toBeInTheDocument();
     expect(within(sidebar).queryByText("Agent")).not.toBeInTheDocument();
+    expect(within(sidebar).queryByText("Knowledge Map")).not.toBeInTheDocument();
     expect(within(sidebar).getByText("Dashboard")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Create/ }),
     ).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("combobox", { name: "Search workspace" }));
+    expect(screen.getByRole("option", { name: "AskKnowledge" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "AgentKnowledge" })).not.toBeInTheDocument();
   });
 
   it("updates navigation and route commands after workspace Labs settings are saved", async () => {

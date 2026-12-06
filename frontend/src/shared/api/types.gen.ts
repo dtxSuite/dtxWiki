@@ -5168,6 +5168,11 @@ export interface components {
             /** Assistant Message */
             assistant_message: string | null;
             /**
+             * Can Control
+             * @default false
+             */
+            can_control: boolean;
+            /**
              * Can Search
              * @default false
              */

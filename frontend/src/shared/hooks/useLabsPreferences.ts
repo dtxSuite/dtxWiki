@@ -4,6 +4,7 @@ import { getSettingsPolicies } from "../api/operations";
 import { useOptionalAuth } from "../auth/AuthContext";
 import { useWorkspaceRoute } from "../lib/workspaceRoutes";
 import { useOptionalWorkspaceContext } from "../workspace/WorkspaceContext";
+import { isWorkspaceMemberRole, workspaceRoleFor } from "../workspace/permissions";
 
 export type LabsPreferences = Readonly<{
   ask: boolean;
@@ -76,15 +77,12 @@ export function useLabsPreferences() {
   const workspaceContext = useOptionalWorkspaceContext();
   const route = useWorkspaceRoute();
   const workspaceId = route?.workspaceId ?? workspaceContext?.selectedId;
-  const selected = workspaceContext?.selectedWorkspace;
-  const workspace = workspaceContext?.workspaces?.find((item) => item.id === workspaceId)
-    ?? (selected?.id === workspaceId ? selected : null);
+  const role = workspaceRoleFor(workspaceId, workspaceContext?.workspaces, workspaceContext?.selectedWorkspace);
   const userId = auth?.status === "authenticated" ? auth.user?.user_id : null;
-  // Labs are workspace administration tools. Neither browser storage nor a
-  // cached answer from another workspace or membership can grant access.
   const checking = auth?.status === "checking"
     || Boolean(userId && workspaceId && workspaceContext?.initialized === false);
-  const eligible = !checking && Boolean(userId && workspaceId && workspace?.role?.toLowerCase() === "owner");
+  const eligible = !checking && Boolean(userId && workspaceId && isWorkspaceMemberRole(role));
+  const owner = role?.toLowerCase() === "owner";
   const key = userId && workspaceId ? `${userId}:${workspaceId}` : null;
   const previousUserId = useRef(userId);
   const entry = useSyncExternalStore(
@@ -111,8 +109,12 @@ export function useLabsPreferences() {
   }, [eligible, entry, key, workspaceId]);
 
   const status = checking ? "loading" : eligible ? entry?.status ?? "loading" : "idle";
+  const preferences = eligible ? entry?.preferences ?? disabled : disabled;
   return {
-    preferences: eligible ? entry?.preferences ?? disabled : disabled,
+    preferences: owner ? preferences : {
+      ...disabled,
+      ask: preferences.ask,
+    },
     ready: eligible && entry?.status === "ready",
     status,
   };

@@ -78,7 +78,7 @@ import {
 import { domainLabel } from "../../shared/lib/domainLabel";
 import { fitGeneratedTitle } from "../../shared/lib/inputPolicy";
 import { searchResultHref } from "../../shared/lib/searchResultHref";
-import { isEditorRole } from "../../shared/workspace/permissions";
+import { isEditorRole, isWorkspaceMemberRole, workspaceRoleFor } from "../../shared/workspace/permissions";
 import { useOptionalWorkspaceContext } from "../../shared/workspace/WorkspaceContext";
 import {
   PAGE_TYPE_OPTIONS,
@@ -854,12 +854,14 @@ export function AskScreen() {
   const modelStorageKey = accountId && routeWorkspaceId ? `dtxwiki:ask:model:${modelScope}` : null;
   const storedModelChoice = useMemo(() => readModelChoice(modelStorageKey), [modelStorageKey]);
   const workspaceContext = useOptionalWorkspaceContext();
-  const canEdit = isEditorRole(workspaceContext?.selectedWorkspace?.role);
+  const workspaceRole = workspaceRoleFor(
+    routeWorkspaceId, workspaceContext?.workspaces, workspaceContext?.selectedWorkspace,
+  );
+  // RequireAskEnabled verifies the workspace's flag before mounting this screen.
+  const canAsk = isWorkspaceMemberRole(workspaceRole);
   const [state, setState] = useState<AskState | null>(null);
-  // Editing also needs a resolved workspace. Without one the write handlers
-  // return early, so rendering an enabled composer would give the user a
-  // control that silently does nothing.
-  const canCompose = canEdit && Boolean(state?.workspaceId);
+  const canCompose = canAsk && Boolean(routeWorkspaceId && state?.workspaceId === routeWorkspaceId);
+  const canSaveContext = canCompose && isEditorRole(workspaceRole);
   const [message, setMessage] = useState("");
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const composerHadFocusRef = useRef(false);
@@ -1019,7 +1021,7 @@ export function AskScreen() {
   }, []);
 
   useEffect(() => {
-    if (!canEdit || !routeWorkspaceId) return;
+    if (!canAsk || !routeWorkspaceId) return;
     const controller = new AbortController();
     void listAskModels(routeWorkspaceId, controller.signal).then(
       (items) => {
@@ -1034,7 +1036,7 @@ export function AskScreen() {
       },
     );
     return () => controller.abort();
-  }, [canEdit, routeWorkspaceId, modelScope, modelRetry]);
+  }, [canAsk, routeWorkspaceId, modelScope, modelRetry]);
 
   async function load(preferredSessionId?: string): Promise<boolean> {
     const generation = ++loadGenerationRef.current;
@@ -1117,8 +1119,7 @@ export function AskScreen() {
       return;
     }
     if (
-      !state?.workspaceId ||
-      !canEdit ||
+      !canCompose ||
       startingSession ||
       consumedNewRequestRef.current === newRequestKey
     ) {
@@ -1135,7 +1136,7 @@ export function AskScreen() {
     // The guard is a URL/state transition; do not restart it after inline
     // callbacks change during the session-creation state update.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canEdit, navigate, routeWorkspaceId, searchParams, startingSession, state]);
+  }, [canCompose, navigate, routeWorkspaceId, searchParams, startingSession]);
 
   // Append the next keyset page of older sessions to the history rail. Guarded
   // against double-fire and unmount; a reload (create/select/send) resets back
@@ -1238,6 +1239,7 @@ export function AskScreen() {
 
   async function startSession() {
     if (
+      !canCompose ||
       !state ||
       !state.workspaceId ||
       startingSession ||
@@ -1317,7 +1319,7 @@ export function AskScreen() {
       // A new question uses the chosen model; an instruction keeps the
       // running turn's model.
       (action === "queue" && modelChoicePending) ||
-      (action === "steer" && !activeTurn)
+      (action === "steer" && !activeTurn?.can_control)
     ) {
       return;
     }
@@ -1474,7 +1476,7 @@ export function AskScreen() {
   }
 
   async function stopTurn(turn: AskTurnDetail) {
-    if (!canCompose || !state?.workspaceId || sendingTurn || turnActionId) return;
+    if (!canCompose || !state?.workspaceId || !turn.can_control || sendingTurn || turnActionId) return;
     const routeAtAction = routeIdentity;
     setTurnActionId(turn.id);
     setError(null);
@@ -1507,7 +1509,7 @@ export function AskScreen() {
   }
 
   async function proposePlacement(draft: PlacementDraft) {
-    if (!state?.workspaceId) {
+    if (!canSaveContext || !state?.workspaceId) {
       throw new Error("Workspace not loaded");
     }
     setError(null);
@@ -1523,7 +1525,7 @@ export function AskScreen() {
     draft: PlacementDraft,
     proposal: ContextIngressProposal,
   ) {
-    if (!state?.workspaceId) {
+    if (!canSaveContext || !state?.workspaceId) {
       return;
     }
     setError(null);
@@ -1561,7 +1563,7 @@ export function AskScreen() {
     proposal: ContextIngressProposal,
     reason: string,
   ) {
-    if (!state?.workspaceId) {
+    if (!canSaveContext || !state?.workspaceId) {
       return;
     }
     setError(null);
@@ -1777,7 +1779,7 @@ export function AskScreen() {
     );
   }
 
-  const visibleSavingTurn = visibleDetail?.turns.some(
+  const visibleSavingTurn = canSaveContext && visibleDetail?.turns.some(
     (turn) => turn.id === savingTurn?.id,
   )
     ? savingTurn
@@ -1879,7 +1881,7 @@ export function AskScreen() {
               copy={copy}
               latestTurnId={latestAnsweredTurn?.id ?? null}
               locale={uiLanguage}
-              onSave={canCompose ? setSavingTurn : undefined}
+              onSave={canSaveContext ? setSavingTurn : undefined}
               onRestore={canCompose ? copyToMessage : undefined}
               mutationsBusy={Boolean(sendingTurn) || Boolean(turnActionId)}
               preview={preview}
@@ -1900,20 +1902,22 @@ export function AskScreen() {
                       <Clock size={14} aria-hidden="true" />
                       <span className="ask-queue-label">{copy.generation.queued}</span>
                       <span className="ask-queue-text" id={`ask-queue-text-${turn.id}`}>{turn.user_message}</span>
-                      <button
-                        type="button"
-                        className="ask-ghost-icon"
-                        aria-label={copy.generation.cancelQueued}
-                        aria-describedby={`ask-queue-text-${turn.id}`}
-                        title={copy.generation.cancelQueued}
-                        disabled={Boolean(sendingTurn) || Boolean(turnActionId)}
-                        onClick={(event) => {
-                          keepKeyboardFocus(event);
-                          void stopTurn(turn);
-                        }}
-                      >
-                        <X size={14} aria-hidden="true" />
-                      </button>
+                      {turn.can_control ? (
+                        <button
+                          type="button"
+                          className="ask-ghost-icon"
+                          aria-label={copy.generation.cancelQueued}
+                          aria-describedby={`ask-queue-text-${turn.id}`}
+                          title={copy.generation.cancelQueued}
+                          disabled={Boolean(sendingTurn) || Boolean(turnActionId)}
+                          onClick={(event) => {
+                            keepKeyboardFocus(event);
+                            void stopTurn(turn);
+                          }}
+                        >
+                          <X size={14} aria-hidden="true" />
+                        </button>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -1955,7 +1959,7 @@ export function AskScreen() {
                     profiles={connectionAvailable ? profiles : []}
                     copy={copy}
                     disabled={composerBusy}
-                    manageHref={workspaceContext?.selectedWorkspace?.role === "owner"
+                    manageHref={workspaceRole === "owner"
                       ? `${workspacePath(routeWorkspaceId, "settings")}?section=workspace-llm`
                       : "/account/integrations?section=llm"}
                     onChange={changeModelChoice}
@@ -1965,7 +1969,7 @@ export function AskScreen() {
                     }}
                   />
                   <div className="ask-composer-actions">
-                    {activeTurn && !composerEmpty ? (
+                    {activeTurn?.can_control && !composerEmpty ? (
                       <button
                         type="button"
                         className="icon-button ask-pill-button"
@@ -1995,7 +1999,7 @@ export function AskScreen() {
                         <span>{sendingTurn === "queue" ? copy.sending : copy.generation.queueShort}</span>
                       </button>
                     ) : null}
-                    {watchedTurn ? (
+                    {watchedTurn?.can_control ? (
                       <button
                         type="button"
                         className="icon-button ask-round-button stop"
@@ -2009,7 +2013,8 @@ export function AskScreen() {
                       >
                         <Square size={12} fill="currentColor" aria-hidden="true" />
                       </button>
-                    ) : (
+                    ) : null}
+                    {!watchedTurn ? (
                       <button
                         aria-busy={sendingTurn === "queue"}
                         aria-label={sendingTurn === "queue" ? copy.sending : copy.send}
@@ -2023,7 +2028,7 @@ export function AskScreen() {
                           ? <span className="spinner-glyph" aria-hidden="true" />
                           : <ArrowUp size={17} aria-hidden="true" />}
                       </button>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -3176,6 +3181,10 @@ function AskWorkflowActions({
   searchQuery?: string | null;
 }) {
   const workspaceId = useRouteWorkspaceId();
+  const workspaceContext = useOptionalWorkspaceContext();
+  const canWrite = isEditorRole(workspaceRoleFor(
+    workspaceId, workspaceContext?.workspaces, workspaceContext?.selectedWorkspace,
+  ));
   const trimmedSearch = searchQuery?.trim();
   const searchHref = trimmedSearch
     ? `${workspacePath(workspaceId, "search")}?q=${encodeURIComponent(trimmedSearch)}`
@@ -3183,19 +3192,19 @@ function AskWorkflowActions({
   // Writing a page leads everywhere except the no-evidence recovery panel,
   // which relabels the Library link because adding a source is the first step
   // there.
-  const libraryFirst = libraryLabel !== undefined;
+  const libraryFirst = canWrite && libraryLabel !== undefined;
   const libraryLink = (
     <Link className="icon-button text-button" to={workspacePath(workspaceId, "library")}>
       <Library size={15} aria-hidden="true" />
-      <span>{libraryLabel ?? copy.workflow.openLibrary}</span>
+      <span>{libraryFirst ? libraryLabel : copy.workflow.openLibrary}</span>
     </Link>
   );
-  const writeLink = (
+  const writeLink = canWrite ? (
     <Link className="icon-button text-button" to={workspacePath(workspaceId, "context/pages/new")}>
       <FileText size={15} aria-hidden="true" />
       <span>{copy.workflow.writeContextPage}</span>
     </Link>
-  );
+  ) : null;
   return (
     <>
       {libraryFirst ? libraryLink : writeLink}

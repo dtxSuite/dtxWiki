@@ -5,9 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceGraphCapability, type WorkspaceGraphCapabilityState } from "../useWorkspaceGraphCapability";
 import { WorkspaceGraphGate } from "../WorkspaceGraphGate";
 
-const { capabilityState, labs } = vi.hoisted(() => ({
+const { capabilityState, labs, member } = vi.hoisted(() => ({
   capabilityState: { current: null as unknown as WorkspaceGraphCapabilityState },
   labs: { knowledgeMap: true, ready: true, status: "ready" },
+  member: { role: "owner" },
 }));
 
 vi.mock("../../../shared/hooks/useLabsPreferences", () => ({
@@ -18,7 +19,10 @@ vi.mock("../useWorkspaceGraphCapability", () => ({
   useWorkspaceGraphCapability: vi.fn(() => capabilityState.current),
 }));
 vi.mock("../../../shared/workspace/WorkspaceContext", () => ({
-  useWorkspaceContext: () => ({ selectedId: "11111111-1111-4111-8111-111111111111" }),
+  useWorkspaceContext: () => ({
+    selectedId: "11111111-1111-4111-8111-111111111111",
+    workspaces: [{ id: "11111111-1111-4111-8111-111111111111", role: member.role }],
+  }),
   useOptionalWorkspaceContext: () => null,
 }));
 
@@ -61,6 +65,7 @@ describe("WorkspaceGraphGate", () => {
     labs.knowledgeMap = true;
     labs.ready = true;
     labs.status = "ready";
+    member.role = "owner";
     capabilityState.current = { status: "loading", capability: null, enabled: false };
   });
 
@@ -125,11 +130,19 @@ describe("WorkspaceGraphGate", () => {
     labs.status = "idle";
     capabilityState.current = ready("enabled", true);
 
-    renderGate();
+    const view = renderGate();
 
     expect(screen.getByRole("heading", { name: "We couldn't find that page" })).toBeInTheDocument();
     expect(screen.queryByTestId("knowledge-map-screen")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Open Settings" })).not.toBeInTheDocument();
+
+    // Labs settings load for members too (for Ask); the map stays closed.
+    labs.ready = true;
+    labs.status = "ready";
+    member.role = "viewer";
+    capabilityState.current = { status: "loading", capability: null, enabled: false };
+    view.rerender(gateElement());
+    expect(screen.getByRole("heading", { name: "We couldn't find that page" })).toBeInTheDocument();
   });
 
   it("does not send an owner to Settings when the server has it off", () => {

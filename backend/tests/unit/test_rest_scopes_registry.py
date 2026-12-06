@@ -145,7 +145,7 @@ def test_lint_format_is_editor_gated_on_both_auth_layers():
 
     base = "/api/v1/workspaces/ws/"
     assert required_role_for_request(_Req("POST", base + "lint/format")) == "editor"
-    # the only viewer-writable POST exceptions are search + feedback
+    # Search remains a viewer-level POST.
     assert required_role_for_request(_Req("POST", base + "search")) == "viewer"
     assert required_role_for_request(_Req("GET", base + "lint/rules")) == "viewer"
 

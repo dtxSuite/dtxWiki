@@ -9463,7 +9463,7 @@ function ContextWriteGateCard({
 
 function labsPolicyFields(policy: Record<string, unknown>) {
   return labelledPolicyFields(policyWithoutKeys(policy, ["workspace_map_enabled", "usage_relation_signals_enabled"]), [
-    settingField("labs.askEnabled", "ask_enabled", "Ask", "Allow workspace administrators to use Ask in this workspace."),
+    settingField("labs.askEnabled", "ask_enabled", "Ask", "Allow members to use Ask in this workspace."),
     settingField("labs.askRetrievalMode", "ask_retrieval_mode", "Ask retrieval mode", "Automatic uses the best mode this server can serve; a fixed choice falls back with a notice when it cannot."),
     settingField("labs.agentEnabled", "agent_enabled", "Agent", "Allow workspace administrators to use Agent in this workspace."),
   ]);

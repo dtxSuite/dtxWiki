@@ -6,6 +6,7 @@ import { useWorkspaceRoute, workspacePath } from "../../shared/lib/workspaceRout
 import { Breadcrumbs } from "../../shared/components/Breadcrumbs";
 import { StatusBanner } from "../../shared/components/StatusBanner";
 import { useWorkspaceContext } from "../../shared/workspace/WorkspaceContext";
+import { workspaceRoleFor } from "../../shared/workspace/permissions";
 import { useLabsPreferences } from "../../shared/hooks/useLabsPreferences";
 import { NotFoundScreen } from "../errors/NotFoundScreen";
 import {
@@ -22,9 +23,11 @@ import {
  */
 export function WorkspaceGraphGate({ children }: { children: ReactNode }) {
   const { t } = useTranslation("graph");
-  const { selectedId: ambientWorkspaceId } = useWorkspaceContext();
+  const { selectedId: ambientWorkspaceId, workspaces, selectedWorkspace } = useWorkspaceContext();
   const route = useWorkspaceRoute();
   const selectedId = route?.workspaceId ?? ambientWorkspaceId;
+  // Ask shares the Labs policy with members. Knowledge Map requires its own owner gate.
+  const owner = workspaceRoleFor(selectedId, workspaces, selectedWorkspace)?.toLowerCase() === "owner";
   const { preferences, ready: labsReady, status: labsStatus } = useLabsPreferences();
   const { status, capability, enabled } = useWorkspaceGraphCapability(
     selectedId,
@@ -34,7 +37,7 @@ export function WorkspaceGraphGate({ children }: { children: ReactNode }) {
     return <StatusBanner tone="info">{t("workspaceGraph.gate.checking")}</StatusBanner>;
   }
 
-  if (!labsReady || (capability && !capability.can_manage)) {
+  if (!labsReady || !owner || (capability && !capability.can_manage)) {
     return <NotFoundScreen />;
   }
 

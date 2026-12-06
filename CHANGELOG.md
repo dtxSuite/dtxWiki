@@ -60,6 +60,10 @@
 
 ### Ask
 
+- When a Workspace owner enables Ask in Labs, members can create sessions and
+  ask with their existing read permissions, including with a Workspace-scoped
+  API key that has only read scope. Saving answers to Context requires editor
+  access. Managing folders and sessions in the Ask tree requires owner access.
 - A follow-up question sees the session's earlier answers (up to four, from
   the same answer model) when the new question's own search finds citable
   evidence; without it no model is asked. Evidence is still searched for the
@@ -88,7 +92,9 @@
   again with the instruction, with the same model selection (checked again
   when it starts) and ahead of queued questions, and the new turn is
   returned. Only the asker can change a
-  question (`409 ask_turn_not_yours`).
+  question (`409 ask_turn_not_yours`). A live turn reports whether the current
+  reader can control it in `can_control`. Stop, Cancel, and Add instruction
+  appear for the asker.
 - The Ask screen reads as one conversation: each question is a bubble and its
   answer follows as plain text, with no box per turn. Stop, Add instruction
   and queued questions live in the composer, whose message field takes

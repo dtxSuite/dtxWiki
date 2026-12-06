@@ -129,7 +129,7 @@ def test_non_owner_cannot_change_the_graph_card(page_service):
 
 
 def test_labs_save_is_persisted_atomic_and_workspace_admin_only(page_service):
-    """One lifecycle covers the Labs storage boundary and role revocation."""
+    """One lifecycle covers Labs settings and feature-specific member access."""
     from backend.models.user import User
     from backend.models.workspace import WorkspaceMembership
 
@@ -261,7 +261,7 @@ def test_labs_save_is_persisted_atomic_and_workspace_admin_only(page_service):
             )
         )
         membership.role = "editor"
-    assert client.get(f"{base}/ask/sessions").status_code == 403
+    assert client.get(f"{base}/ask/sessions").status_code == 200
     assert client.get(f"{base}/agent/pages").status_code == 403
     assert client.get(f"{base}/tree?section=agent").status_code == 403
     assert client.get(f"{base}/tree/nodes/{agent_root_id}").status_code == 403
@@ -274,10 +274,8 @@ def test_labs_save_is_persisted_atomic_and_workspace_admin_only(page_service):
     )
     visible_tree = client.get(f"{base}/tree")
     assert visible_tree.status_code == 200, visible_tree.text
-    assert not any(
-        node["section"] in {"agent", "ask"}
-        for node in visible_tree.json()["data"]["nodes"]
-    )
+    sections = {node["section"] for node in visible_tree.json()["data"]["nodes"]}
+    assert "ask" in sections and "agent" not in sections
     assert (
         client.post(
             f"{base}/search", json={"query": "system", "scope": "agent_page"}
@@ -306,3 +304,20 @@ def test_labs_save_is_persisted_atomic_and_workspace_admin_only(page_service):
         },
     )
     assert denied.status_code == 403
+
+    created = client.post(f"{base}/ask/sessions", json={})
+    assert created.status_code == 201, created.text
+    tree = client.get(f"{base}/tree?section=ask")
+    assert tree.status_code == 200, tree.text
+    ask_node = next(
+        node
+        for node in tree.json()["data"]["nodes"]
+        if node["target_id"] == created.json()["data"]["id"]
+    )
+    assert (
+        client.patch(
+            f"{base}/tree/nodes/{ask_node['id']}", json={"display_name": "Renamed"}
+        ).status_code
+        == 403
+    )
+    assert client.delete(f"{base}/tree/nodes/{ask_node['id']}").status_code == 403

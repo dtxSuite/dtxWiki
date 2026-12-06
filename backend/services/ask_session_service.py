@@ -40,6 +40,7 @@ from backend.services.list_pagination import (
 from backend.services.read_errors import ReadNotFoundError
 from backend.services.tree_service import (
     create_tree_node,
+    require_visible_tree_node,
     resolve_tree_parent,
 )
 from backend.utils.uuid import parse_uuid_or_none
@@ -137,6 +138,11 @@ class AskSessionService:
         actor: ActorContext | None = None,
     ) -> AskSessionDetail:
         validate_request_inputs(request)
+        parent_id = request.default_context_parent_tree_node_id
+        if parent_id is not None and actor is not None:
+            require_visible_tree_node(
+                session, workspace_id, parent_id, actor, self._reader.tree_read_service
+            )
         now = datetime.now(UTC)
         day_node = self._ensure_ask_day_node(
             session=session,
@@ -149,7 +155,7 @@ class AskSessionService:
             session=session,
             workspace_id=workspace_id,
             section="context",
-            parent_id=request.default_context_parent_tree_node_id,
+            parent_id=parent_id,
             default_parent_slug="inbox",
         )
         ask_session = AskSession(

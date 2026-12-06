@@ -38,6 +38,7 @@ from backend.api.deps import (
     WorkspaceViewerAccessDep,
     read_service_error_response,
     require_workspace_labs_feature,
+    require_workspace_labs_owner,
     workspace_labs_feature_enabled,
 )
 from backend.api.media_errors import media_staging_error_response
@@ -424,10 +425,13 @@ def required_role_for_request(request: Request) -> str:
         "/favorites/{target_kind}/{target_id}"
     ):
         return "viewer"
-    if request.method == "POST" and _authorization_path(request).endswith(
-        ("/search", "/feedback")
-    ):
-        return "viewer"
+    if request.method == "POST":
+        path = _authorization_path(request)
+        if path.endswith(("/search", "/feedback")) or path in {
+            "/api/v1/workspaces/{workspace_id}/ask/sessions",
+            "/api/v1/workspaces/{workspace_id}/ask/sessions/{ask_session_id}/turns",
+        }:
+            return "viewer"
     return "editor"
 
 
@@ -1057,26 +1061,32 @@ def delete_settings_mcp_client(
         return read_service_error_response(exc)
 
 
-def _require_labs_tree_section(section, workspace_id, access, control_session_factory):
+def _require_labs_tree_section(
+    section, workspace_id, access, control_session_factory, *, write=False
+):
     if section in {"agent", "ask"}:
+        if write and section == "ask":
+            require_workspace_labs_owner(access)
         require_workspace_labs_feature(
             workspace_id, access, control_session_factory, section
         )
 
 
 def _require_labs_tree_node(
-    session, workspace_id, node_id, access, control_session_factory
+    session, workspace_id, node_id, access, control_session_factory, *, write=False
 ):
     node = require_tree_node(session, workspace_id, node_id)
     _require_labs_tree_section(
-        node.section, workspace_id, access, control_session_factory
+        node.section, workspace_id, access, control_session_factory, write=write
     )
-    if node.target_kind in {"agent_page", "ask_session"}:
-        require_workspace_labs_feature(
+    target_section = {"agent_page": "agent", "ask_session": "ask"}.get(node.target_kind)
+    if target_section is not None and target_section != node.section:
+        _require_labs_tree_section(
+            target_section,
             workspace_id,
             access,
             control_session_factory,
-            "agent" if node.target_kind == "agent_page" else "ask",
+            write=write,
         )
 
 
@@ -1148,7 +1158,11 @@ def create_tree_folder(
 ):
     try:
         _require_labs_tree_section(
-            request_body.section, workspace_id, _access, control_session_factory
+            request_body.section,
+            workspace_id,
+            _access,
+            control_session_factory,
+            write=True,
         )
         with session_factory.begin() as session:
             if request_body.parent_id is not None:
@@ -1158,6 +1172,7 @@ def create_tree_folder(
                     request_body.parent_id,
                     _access,
                     control_session_factory,
+                    write=True,
                 )
             return {
                 "data": svc.tree.create_folder(
@@ -1304,7 +1319,12 @@ def update_tree_node(
     try:
         with session_factory.begin() as session:
             _require_labs_tree_node(
-                session, workspace_id, node_id, _access, control_session_factory
+                session,
+                workspace_id,
+                node_id,
+                _access,
+                control_session_factory,
+                write=True,
             )
             return {
                 "data": svc.tree.update_node(
@@ -1338,7 +1358,12 @@ def delete_tree_node(
     try:
         with session_factory.begin() as session:
             _require_labs_tree_node(
-                session, workspace_id, node_id, _access, control_session_factory
+                session,
+                workspace_id,
+                node_id,
+                _access,
+                control_session_factory,
+                write=True,
             )
             return {
                 "data": svc.tree.archive_node(
@@ -1372,7 +1397,12 @@ def move_tree_node(
         with session_factory.begin() as session:
             for node_id in (request_body.node_id, request_body.new_parent_id):
                 _require_labs_tree_node(
-                    session, workspace_id, node_id, _access, control_session_factory
+                    session,
+                    workspace_id,
+                    node_id,
+                    _access,
+                    control_session_factory,
+                    write=True,
                 )
             return {
                 "data": svc.tree.move_node(
@@ -1410,7 +1440,12 @@ def reorder_tree_node(
                 node_ids.append(anchor_id)
             for node_id in node_ids:
                 _require_labs_tree_node(
-                    session, workspace_id, node_id, _access, control_session_factory
+                    session,
+                    workspace_id,
+                    node_id,
+                    _access,
+                    control_session_factory,
+                    write=True,
                 )
             return {
                 "data": svc.tree.reorder_node(
@@ -3169,6 +3204,7 @@ def promote_ask_turn(
     request_body: AskTurnPromoteRequest,
     actor: RestActorDep,
     _access: WorkspaceAskAccessDep,
+    _editor_access: WorkspaceEditorAccessDep,
     session_factory: WorkspaceSessionFactoryDep,
 ):
     try:

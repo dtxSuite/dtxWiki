@@ -94,6 +94,9 @@ describe("useLabsPreferences", () => {
     await waitFor(() => expectPreferences("labs", true, true, true));
     state.workspaces = [{ id: "workspace-one", role: "editor" }];
     view.rerender(<Consumer />);
+    expectPreferences("labs", true, false, false);
+    state.workspaces = [];
+    view.rerender(<Consumer />);
     expectPreferences("labs", false, false, false, false);
     expect(state.load).toHaveBeenCalledTimes(3);
     state.auth = { status: "anonymous", user: { user_id: "other-owner" } };
@@ -106,15 +109,17 @@ describe("useLabsPreferences", () => {
     expect(state.load).toHaveBeenCalledTimes(4);
   });
 
-  it("does not request Labs settings for members or unauthenticated accounts", async () => {
+  it("loads Ask for a viewer and keeps owner-only Labs hidden", async () => {
     state.workspaces = [{ id: "workspace-one", role: "viewer" }];
+    state.load.mockResolvedValueOnce(policy(true, true, true));
     const view = render(<Consumer />);
-    expectPreferences("labs", false, false, false, false);
+    await waitFor(() => expectPreferences("labs", true, false));
+    expect(state.load).toHaveBeenCalledWith("workspace-one");
     state.workspaces = [{ id: "workspace-one", role: "owner" }];
     state.auth = { status: "anonymous", user: { user_id: "owner" } };
     view.rerender(<Consumer />);
     expectPreferences("labs", false, false, false, false);
-    expect(state.load).not.toHaveBeenCalled();
+    expect(state.load).toHaveBeenCalledTimes(1);
   });
 
   it("fails closed on a failed load and permits an explicit retry", async () => {

@@ -17,7 +17,9 @@ from backend.app.container import assemble
 from backend.app.db import make_engine
 from backend.app.settings import Settings
 from backend.models.ask import AskTurn
+from backend.models.user import User
 from backend.models.workspace import Workspace
+from backend.policy.rbac import grant_workspace_membership
 from backend.services.ask_runtime import AskTurnPreview
 from backend.services.ask_turn_store import fail_interrupted_ask_turns
 from backend.services.ask_types import (
@@ -26,6 +28,7 @@ from backend.services.ask_types import (
     ComposedTurn,
 )
 from backend.services.page_service import PageService
+from backend.services.tree_service import create_tree_node
 from backend.spi.llm import GenerationFeatures, SteerUpdate
 from backend.tests.conftest import authenticate_test_client_in_workspace
 
@@ -59,7 +62,30 @@ def test_ask_questions_queue_stream_steer_and_survive_failures(
     with session_factory.begin() as session:
         workspace = session.scalar(select(Workspace).where(Workspace.slug == "default"))
         workspace.labs_policy = {"ask_enabled": True}
+        workspace_id = str(workspace.id)
         prefix = f"/api/v1/workspaces/{workspace.id}/ask"
+        archived = create_tree_node(
+            session,
+            workspace_id=workspace.id,
+            section="context",
+            node_kind="folder",
+            parent_id=None,
+            title="Archived Context folder",
+            actor_kind="human",
+            actor_id=ACTOR_ID,
+        )
+        archived.visibility_status = "archived"
+        hidden_parent = create_tree_node(
+            session,
+            workspace_id=workspace.id,
+            section="context",
+            node_kind="folder",
+            parent_id=archived.id,
+            title="Folder under archive",
+            actor_kind="human",
+            actor_id=ACTOR_ID,
+        )
+        hidden_parent_id = str(hidden_parent.id)
     page_service.write_page(
         workspace_slug="default",
         slug="queue-evidence",
@@ -129,18 +155,46 @@ def test_ask_questions_queue_stream_steer_and_survive_failures(
 
     monkeypatch.setattr(runtime, "events", observed_events)
     with TestClient(app) as client:
+        asker_email = "ask-stream-queue@example.com"
+
+        def read_only_headers():
+            issued = client.post(
+                "/api/v1/auth/tokens",
+                json={
+                    "name": "Ask read only",
+                    "scopes": ["mcp:read"],
+                    "workspace_grants": [{"workspace_id": workspace_id}],
+                },
+            )
+            assert issued.status_code == 201, issued.text
+            return {"Authorization": f"Bearer {issued.json()['data']['plain_token']}"}
+
         authenticate_test_client_in_workspace(
             client,
             session_factory,
-            email="ask-stream-queue@example.com",
+            email="ask-stream-reader@example.com",
+            role="viewer",
         )
+        other_headers = read_only_headers()
+        authenticate_test_client_in_workspace(
+            client,
+            session_factory,
+            email=asker_email,
+            role="viewer",
+        )
+        read_headers = read_only_headers()
         assert client.get(f"{prefix}/models").json()["data"] == {"items": []}
+        hidden_placement = client.post(
+            f"{prefix}/sessions",
+            json={"default_context_parent_tree_node_id": hidden_parent_id},
+        )
+        assert hidden_placement.status_code == 404, hidden_placement.text
         created = client.post(f"{prefix}/sessions", json={})
         assert created.status_code == 201, created.text
         session_url = f"{prefix}/sessions/{created.json()['data']['id']}"
         connection_id = str(uuid4())
 
-        def submit(question, *, profile="plain", request_id=None):
+        def submit(question, *, profile="plain", request_id=None, headers=None):
             body = {
                 "user_message": question,
                 "request_id": request_id or str(uuid4()),
@@ -150,7 +204,9 @@ def test_ask_questions_queue_stream_steer_and_survive_failures(
                     "model_profile_id": profile,
                 },
             }
-            response = client.post(f"{session_url}/turns/stream", json=body)
+            response = client.post(
+                f"{session_url}/turns/stream", json=body, headers=headers
+            )
             assert response.status_code == 202, response.text
             return response.json()["data"]
 
@@ -160,6 +216,7 @@ def test_ask_questions_queue_stream_steer_and_survive_failures(
         request_id = str(uuid4())
         first = submit("Queue evidence first", profile="native", request_id=request_id)
         assert first["status"] == "queued"
+        assert first["can_control"] is True
         assert first_started.wait(3)
         legacy_stale = client.post(
             f"{session_url}/turns",
@@ -168,17 +225,38 @@ def test_ask_questions_queue_stream_steer_and_survive_failures(
         assert legacy_stale.status_code == 409, legacy_stale.text
         assert legacy_stale.json()["error_code"] == "ask_session_changed"
         repeated = submit(
-            "Queue evidence first", profile="native", request_id=request_id
+            "Queue evidence first",
+            profile="native",
+            request_id=request_id,
+            headers=read_headers,
         )
         assert repeated["id"] == first["id"]
-        second = submit("Queue evidence second")
+        assert repeated["can_control"] is True
+        # A read-only key can ask a new question and control the account's turn.
+        second = submit("Queue evidence second", headers=read_headers)
+        assert second["can_control"] is True
+        foreign_view = client.get(session_url, headers=other_headers)
+        assert foreign_view.status_code == 200, foreign_view.text
+        assert all(
+            not turn["can_control"] for turn in foreign_view.json()["data"]["turns"]
+        )
+        foreign_stop = client.post(f"{turn_url(second)}/stop", headers=other_headers)
+        assert foreign_stop.status_code == 409, foreign_stop.text
+        assert foreign_stop.json()["error_code"] == "ask_turn_not_yours"
+        foreign_steer = client.post(
+            f"{turn_url(first)}/steer",
+            json={"request_id": str(uuid4()), "user_message": "Not my turn"},
+            headers=other_headers,
+        )
+        assert foreign_steer.status_code == 409, foreign_steer.text
+        assert foreign_steer.json()["error_code"] == "ask_turn_not_yours"
         cancelled = submit("Queue evidence cancelled")
         failed = submit("Queue evidence failure")
         assert second["status"] == failed["status"] == "queued"
-        assert (
-            client.post(f"{turn_url(cancelled)}/stop").json()["data"]["status"]
-            == "stopped"
-        )
+        stopped = client.post(f"{turn_url(cancelled)}/stop", headers=read_headers)
+        assert stopped.status_code == 200, stopped.text
+        assert stopped.json()["data"]["status"] == "stopped"
+        assert stopped.json()["data"]["can_control"] is False
 
         with ThreadPoolExecutor(max_workers=1) as executor:
             stream = executor.submit(client.get, f"{turn_url(first)}/stream")
@@ -188,6 +266,7 @@ def test_ask_questions_queue_stream_steer_and_survive_failures(
                 json={"request_id": str(uuid4()), "user_message": "Continue briefly"},
             )
             assert steered.status_code == 200, steered.text
+            assert steered.json()["data"]["can_control"] is True
             assert steered.json()["data"]["steering_messages"][0]["status"] == "waiting"
             payload = stream.result(timeout=4).text
             # A stream's first preview frame replaces whatever was shown, and
@@ -198,6 +277,26 @@ def test_ask_questions_queue_stream_steer_and_survive_failures(
                 payload
             )
 
+        promotion_url = f"{turn_url(first)}/promote"
+        promotion_payload = {"save_mode": "create_page", "page_type": "concept"}
+        promotion = client.post(promotion_url, json=promotion_payload)
+        assert promotion.status_code == 403, promotion.text
+        with session_factory.begin() as session:
+            asker = session.scalar(select(User).where(User.email == asker_email))
+            grant_workspace_membership(
+                session,
+                user_id=asker.id,
+                workspace_id=UUID(workspace_id),
+                role="editor",
+            )
+        scope_denied = client.post(
+            promotion_url, json=promotion_payload, headers=read_headers
+        )
+        assert scope_denied.status_code == 403, scope_denied.text
+        assert scope_denied.json()["error_code"] == "scope_denied"
+        saved = client.post(promotion_url, json=promotion_payload)
+        assert saved.status_code == 201, saved.text
+
         assert second_started.wait(3)
         # A model that takes no instructions while answering is asked again,
         # with the same selection, ahead of the queued question.
@@ -206,6 +305,7 @@ def test_ask_questions_queue_stream_steer_and_survive_failures(
         assert replaced.status_code == 200, replaced.text
         replaced = replaced.json()["data"]
         assert replaced["status"] == "pending" and replaced["started_at"]
+        assert replaced["can_control"] is True
         assert replaced["user_message"] == "Queue evidence second\n\nadd detail"
         assert replaced["selection"]["model_profile_id"] == "plain"
         # A retry after a lost response gets the same new turn.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from uuid import UUID
 
 from sqlalchemy import func, select
@@ -53,6 +54,8 @@ class AskTurnReader:
         self.graph_service = graph_service
         self._retriever = retriever
         self._composer = composer
+        # AskRuntime supplies ownership for jobs it can still control.
+        self.controls: Callable[[UUID, UUID, ActorContext], bool] | None = None
 
     def get_session(
         self,
@@ -376,6 +379,12 @@ class AskTurnReader:
             can_search=(
                 turn.status == ASK_TURN_FAILED
                 and turn.error_code in ASK_MODEL_ERROR_CODES
+            ),
+            can_control=(
+                turn.status == ASK_TURN_PENDING
+                and actor is not None
+                and self.controls is not None
+                and self.controls(ask_session.workspace_id, turn.id, actor)
             ),
             created_at=turn.created_at,
             started_at=turn.started_at,

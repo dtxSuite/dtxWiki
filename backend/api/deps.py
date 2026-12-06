@@ -154,13 +154,35 @@ WorkspaceOwnerAccessDep = Annotated[WorkspaceAccess, Depends(workspace_access("o
 WorkspaceAdminAccessDep = Annotated[WorkspaceAccess, Depends(workspace_access("admin"))]
 
 
+def _workspace_labs_role_allows(access: WorkspaceAccess, feature: str) -> bool:
+    required_role = "viewer" if feature == "ask" else "owner"
+    return role_allows(access.role, required_role)
+
+
+def require_workspace_labs_owner(access: WorkspaceAccess) -> None:
+    """Changing a Labs tree stays with owners; members only use Ask."""
+
+    if not role_allows(access.role, "owner"):
+        raise _labs_role_insufficient()
+
+
+def _labs_role_insufficient() -> HTTPException:
+    return HTTPException(
+        status_code=403,
+        detail={
+            "error_code": "workspace_role_insufficient",
+            "message": "workspace experiments require an administrator",
+        },
+    )
+
+
 def workspace_labs_feature_enabled(
     workspace_id: UUID,
     access: WorkspaceAccess,
     session_factory: sessionmaker[Session],
     feature: str,
 ) -> bool:
-    if not role_allows(access.role, "owner"):
+    if not _workspace_labs_role_allows(access, feature):
         return False
     with session_factory() as session:
         return labs_feature_enabled(session, workspace_id, feature)
@@ -172,15 +194,9 @@ def require_workspace_labs_feature(
     session_factory: sessionmaker[Session],
     feature: str,
 ) -> None:
-    # Preserve each route's token scope while requiring owner membership.
-    if not role_allows(access.role, "owner"):
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "error_code": "workspace_role_insufficient",
-                "message": "workspace experiments require an administrator",
-            },
-        )
+    # Each route retains the token scope checked by RestActorDep.
+    if not _workspace_labs_role_allows(access, feature):
+        raise _labs_role_insufficient()
     if not workspace_labs_feature_enabled(
         workspace_id, access, session_factory, feature
     ):
