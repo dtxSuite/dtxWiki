@@ -19,7 +19,9 @@ from sqlalchemy import Text, cast, or_
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import selectinload
 
+from backend.domain.context_locators import parse_workspace_navigation_reference
 from backend.domain.document_reference import DocumentRef, ResolvedDocumentTarget
+from backend.domain.index_refs import parse_index_ref
 from backend.models.agent import AgentPage
 from backend.models.context import (
     ContextCitation,
@@ -67,7 +69,6 @@ from backend.services.context_links import (
 from backend.services.context_visibility import visible_context_version_id
 from backend.services.document_reference_locations import reference_location_warnings
 from backend.services.document_reference_titles import context_reference_titles
-from backend.services.index_refs import parse_index_ref
 from backend.services.public_page_exposure import valid_public_exposed_version_id
 from backend.services.read_errors import (
     ReadNotFoundError,
@@ -146,10 +147,6 @@ def document_ref_from_href(
     href: str, workspace_id: UUID, *, self_origins: frozenset[str] | None = None
 ) -> DocumentRef:
     """Use the ordinary link grammars, never title/hash inference."""
-    from backend.services.context_link_targets import (
-        _parse_workspace_navigation_reference,
-    )
-
     origins = configured_self_origins() if self_origins is None else self_origins
     locator = classify(href, origins)
     if locator.workspace_id is not None and locator.workspace_id != workspace_id:
@@ -170,7 +167,7 @@ def document_ref_from_href(
             }[index.kind],
             index.target_id,
         )
-    route = _parse_workspace_navigation_reference(href, self_origins=origins)
+    route = parse_workspace_navigation_reference(href, self_origins=origins)
     if route:
         section, kind, target_id, target_workspace = route
         if (
@@ -1655,7 +1652,7 @@ def _permanent_citation_hrefs(session, *, workspace_id, hrefs, actor, self_origi
     take the same decision as the save-time link rewrite, so the editor shows
     what saving will register; anything else is absent.
     """
-    from backend.context_media.domain.markdown_media import SourceSpan
+    from backend.domain.rendered_markdown import SourceSpan
     from backend.services.context_links import (
         LinkContext,
         LinkOccurrence,

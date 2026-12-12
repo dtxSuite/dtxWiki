@@ -7,7 +7,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from backend.models.inbox import AccountInboxEntry, WorkspaceInboxEntry
-from backend.services.db_write_intent import (
+from backend.repositories.db_write_intent import (
     acquire_workspace_write_intent,
     acquire_write_intent,
 )

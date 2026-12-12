@@ -17,8 +17,8 @@ from backend.app.settings import Settings
 from backend.models.oauth import OAuthClient, OAuthConsent
 from backend.models.user import User
 from backend.models.workspace import Workspace, WorkspaceMembership
-from backend.policy.auth import authenticate_bearer_token
 from backend.services import oauth_service
+from backend.services.auth.request_actor import authenticate_bearer_token
 from backend.tests.conftest import authenticate_test_client
 
 
@@ -107,7 +107,7 @@ def test_mcp_bearer_envelope_on_every_transport_method(page_service, monkeypatch
 
 
 def test_rest_header_bound_precedes_token_authentication(page_service, monkeypatch):
-    from backend.policy import auth
+    from backend.services.auth import request_actor as auth
 
     client = make_client(page_service)
     monkeypatch.setattr(auth, "_authenticate_api_token", fail)

@@ -25,6 +25,10 @@ from backend.context_media.domain import (
 )
 from backend.context_media.ports import ContextMediaRepository
 from backend.context_versions.domain import MergeOutcome, MergeSnapshot
+from backend.domain.context_close_reasons import (
+    CLOSE_REASON_COMBINED,
+    CLOSE_REASON_WITHDRAWN,
+)
 from backend.domain.input_policy import InputPolicyError, validate_body, validate_text
 from backend.domain.prepared_body import PreparedBody, PreparedMetadata
 from backend.models.audit import AuditEvent
@@ -41,6 +45,17 @@ from backend.models.review import ReviewItem
 from backend.models.workspace import Workspace
 from backend.policy.trust_boundaries import actor_can_read_drafts
 from backend.repositories import context_page_repo, workspace_repo
+from backend.repositories.actor_display import (
+    resolve_actor_display_name,
+    resolve_actor_display_names,
+)
+from backend.repositories.context_review_disposition import (
+    context_closed_reasons,
+    context_version_review_metadata,
+    select_context_version_reviews,
+)
+from backend.repositories.context_visibility import PUBLISHED_CONTEXT_VERSION_STATUSES
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.workspace_scoped import (
     delete_in_workspace,
     get_in_workspace,
@@ -69,7 +84,6 @@ from backend.schemas.page import (
     PublicPagePayload,
 )
 from backend.services.actor_visible_read import (
-    PUBLISHED_CONTEXT_VERSION_STATUSES,
     context_page_visible,
     context_parent_projection,
     context_version_is_visible,
@@ -93,10 +107,8 @@ from backend.services.context_editing import (
     block_operation_provenance,
 )
 from backend.services.context_lifecycle import (
-    CLOSE_REASON_WITHDRAWN,
     combined_context_draft_target_id,
     combined_context_draft_targets,
-    context_closed_reasons,
     project_context_version,
     record_context_decision,
     record_metadata_snapshot,
@@ -107,20 +119,11 @@ from backend.services.context_media_legacy_cutover import (
     require_no_visible_legacy_media,
 )
 from backend.services.context_push import target_ids_for_operations
-from backend.services.context_review_disposition import (
-    context_version_review_metadata,
-    select_context_version_reviews,
-)
-from backend.services.context_version_refs import (
-    context_version_ref,
-    inline_comment_anchor,
-)
 from backend.services.context_version_storage import ContextStorageServiceError
 from backend.services.context_visibility import (
     visible_context_version_expression,
     visible_context_version_id,
 )
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.edit_receipt import (
     build_edit_receipt,
     patch_operation_receipts,
@@ -155,16 +158,16 @@ from backend.services.read_errors import (
 from backend.services.review_risk_policy import ai_writes_require_human_review
 from backend.services.tree_service import ensure_primary_tree_placement
 from backend.spi.types import AI_PROVENANCES
-from backend.utils.actor_display import (
-    resolve_actor_display_name,
-    resolve_actor_display_names,
-)
 from backend.utils.block_identity import (
     block_map_is_stale,
     compute_block_map_with_ids,
     heal_block_map,
 )
 from backend.utils.content_hash import content_hash, same_authored_markdown
+from backend.utils.context_version_refs import (
+    context_version_ref,
+    inline_comment_anchor,
+)
 from backend.utils.markdown_links import (
     RenderedMarkdownAnalysis,
     rendered_markdown_links,
@@ -1686,7 +1689,6 @@ class PageService:
             set_parents,
         )
         from backend.services.context_lifecycle import (
-            CLOSE_REASON_COMBINED,
             CONTEXT_DRAFT_COMBINED_EVENT,
             combined_draft_requires_human_review,
         )
@@ -2226,7 +2228,7 @@ class PageService:
                 # and this check pick it by one rule. A publish approves the
                 # latest approvable open review (_reviews_for_version's order).
                 if expected_review is not None:
-                    from backend.services.context_review_disposition import (
+                    from backend.repositories.context_review_disposition import (
                         shown_context_draft_review,
                     )
 
@@ -6597,12 +6599,12 @@ def _sync_page_links_for_version(
     # Graph relations follow the page renderer's explicit Markdown and
     # decoded wikilink tokens. Locator classification and durable pins still
     # share the workspace link contract used by save-time lint and readers.
-    from backend.context_media.domain.markdown_media import (
+    from backend.domain.rendered_markdown import (
         SourceSpan,
-        _rendered_page_body,
+        rendered_page_body,
     )
 
-    body, _ = _rendered_page_body(version.body_md or "")
+    body, _ = rendered_page_body(version.body_md or "")
     markdown_analysis = RenderedMarkdownAnalysis(body)
     occurrences = []
     for link in rendered_markdown_links(body, analysis=markdown_analysis):

@@ -11,6 +11,7 @@ from backend.app.container import (
     ToolCallContext,
     WorkspaceDirectory,
 )
+from backend.domain.index_refs import IndexRefInputError
 from backend.mcp import (
     agent_tools,
     context_tools,
@@ -40,7 +41,6 @@ from backend.policy.rbac import (
 from backend.policy.trust_boundaries import actor_with_target_workspace_scope
 from backend.services.context_links import PageLocatorNotFound
 from backend.services.context_version_storage import ContextStorageServiceError
-from backend.services.index_refs import IndexRefInputError
 from backend.services.mcp_read_projection import (
     capture_served_reads,
     finish_served_read,

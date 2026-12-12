@@ -63,7 +63,7 @@ GRAPH_RUNTIME_FILES = [
     "backend/api/graph.py",
     "backend/api/middleware/workspace_graph_compression.py",
     "backend/cli/commands/graph.py",
-    "backend/context_media/domain/rendered_markdown.py",
+    "backend/domain/rendered_markdown.py",
     "backend/repositories/graph_density_repo.py",
     "backend/schemas/graph.py",
     "backend/schemas/workspace_graph.py",

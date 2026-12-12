@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from sqlalchemy import event, select
 
+from backend.api.deps import require_token_scope
 from backend.app.main import create_app
 from backend.app.settings import Settings
 from backend.models import User, WorkspaceMembership
@@ -12,7 +13,6 @@ from backend.models.context import ContextPage
 from backend.models.lint import LintFinding, LintRun
 from backend.models.workspace import Workspace
 from backend.policy.auth import ActorContext
-from backend.policy.rest_scopes import require_token_scope
 from backend.schemas.lint import (
     LintFindingBatchDecisionRequest,
     LintFindingDecisionRequest,

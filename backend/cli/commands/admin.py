@@ -21,11 +21,11 @@ from backend.app.db import make_session_factory_from_settings
 from backend.app.plugins import load_plugins
 from backend.app.settings import Settings
 from backend.cli.invocation import invocation_settings
+from backend.domain.api_token_policy import ALLOWED_API_TOKEN_SCOPES
 from backend.models.user import User
 from backend.models.workspace import Workspace
 from backend.services import server_admin_service
 from backend.services.api_token_service import (
-    ALLOWED_API_TOKEN_SCOPES,
     ApiTokenService,
     ApiTokenServiceError,
     InvalidApiTokenRequestError,

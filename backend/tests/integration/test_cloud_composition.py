@@ -71,13 +71,13 @@ from backend.models.workspace import (
 from backend.models.workspace_credential_grant import WorkspaceCredentialGrant
 from backend.policy.auth import ActorContext
 from backend.policy.rbac import require_workspace_role
-from backend.scripts.seed_dev import seed_default_workspace
-from backend.services.context_media_access import resolve_public_context_media_scope
-from backend.services.credential_hashing import CredentialHasher
-from backend.services.db_write_intent import (
+from backend.repositories.db_write_intent import (
     acquire_workspace_write_intent,
     acquire_write_intent,
 )
+from backend.scripts.seed_dev import seed_default_workspace
+from backend.services.context_media_access import resolve_public_context_media_scope
+from backend.services.credential_hashing import CredentialHasher
 from backend.services.entity_ref import context_resource_uri
 from backend.services.job_queue import JobQueueService
 from backend.services.mail_delivery import EmailDeliveryService

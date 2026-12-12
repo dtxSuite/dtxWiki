@@ -12,8 +12,8 @@ from uuid import UUID
 from sqlalchemy import delete, select
 
 from backend.models.auth_identity import AuthLoginTransaction
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.auth.return_path import safe_return_path
-from backend.services.db_write_intent import acquire_write_intent
 from backend.spi.auth import BeginRequest
 
 LOGIN_TTL_SECONDS = 600

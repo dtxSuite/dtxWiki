@@ -11,19 +11,19 @@ from pydantic import (
     model_validator,
 )
 
+from backend.domain.api_token_policy import (
+    ALLOWED_API_TOKEN_SCOPES,
+    ALLOWED_PAT_EXPIRES_IN_DAYS,
+    DEFAULT_PAT_EXPIRES_IN_DAYS,
+)
 from backend.domain.identity_policy import (
+    NEW_PASSWORD_MIN_LENGTH,
     normalize_display_name,
     normalize_email,
     validate_password,
 )
 from backend.domain.input_policy import SHORT_TEXT_SPACES, normalize_short_text
 from backend.schemas.common import RESTResponseBase
-from backend.services.api_token_service import (
-    ALLOWED_API_TOKEN_SCOPES,
-    ALLOWED_PAT_EXPIRES_IN_DAYS,
-    DEFAULT_PAT_EXPIRES_IN_DAYS,
-)
-from backend.services.session_service import MIN_PASSWORD_LENGTH
 
 EmailInput = Annotated[
     str,
@@ -39,7 +39,7 @@ EmailInput = Annotated[
 NewPasswordInput = Annotated[
     str,
     BeforeValidator(lambda value: validate_password(value, new=True)),
-    Field(min_length=MIN_PASSWORD_LENGTH, max_length=128),
+    Field(min_length=NEW_PASSWORD_MIN_LENGTH, max_length=128),
 ]
 CurrentPasswordInput = Annotated[
     str,

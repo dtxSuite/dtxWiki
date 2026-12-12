@@ -5,10 +5,10 @@ from sqlalchemy.exc import IntegrityError
 
 from backend.models.base import utc_now
 from backend.models.user import User
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.audit_service import AuditService
 from backend.services.auth.account_credentials import retire_user_llm_connections
 from backend.services.credential_hashing import CredentialHasher
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.oauth_service import revoke_live_token_grant_families
 from backend.services.personal_workspace_service import create_personal_workspace
 from backend.services.session_service import (

@@ -38,7 +38,7 @@ from typing import Any
 import jsonschema
 from jsonschema.validators import validator_for
 
-from backend.scripts.export_mcp_schemas import build_mcp_schemas
+from backend.mcp.protocol.tool_schemas import build_mcp_schemas
 
 logger = logging.getLogger("dtxwiki.mcp")
 

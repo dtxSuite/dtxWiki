@@ -34,6 +34,7 @@ from backend.models import (
 from backend.models.base import utc_now
 from backend.models.document_reference import ContextDocumentReference
 from backend.models.library import LibraryItemTombstone
+from backend.repositories.actor_display import resolve_actor_display_name
 from backend.schemas.context_write import ReviewDecisionRequest, WriteDraftRequest
 from backend.scripts.seed_dev import seed_default_workspace
 from backend.services.context_write_service import ContextWriteService
@@ -43,7 +44,6 @@ from backend.services.server_admin_service import grant_server_admin
 from backend.services.user_admin_service import UserAdminService
 from backend.services.user_deletion_service import UserDeletionService
 from backend.services.workspace_content_storage import WorkspaceContentStorage
-from backend.utils.actor_display import resolve_actor_display_name
 
 
 def test_withdrawal_retains_until_deadline_and_retries_blob_reclamation(

@@ -117,7 +117,7 @@ def test_session_only_bearer_is_denied_before_workspace_target_scoping(
     )
 
     with pytest.raises(HTTPException) as exc_info:
-        rest_scopes.require_token_scope(request, actor)
+        rest_scopes.scope_authenticated_actor(request, actor)
 
     assert exc_info.value.status_code == 403
     assert exc_info.value.detail == {

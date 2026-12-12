@@ -5,7 +5,7 @@ from pathlib import Path
 from uuid import UUID
 
 from backend.context_versions.domain import ContextVersionStorageError
-from backend.services.ops.runtime_lock import RuntimeLockHeldError, acquire_path
+from backend.utils.file_lock import RuntimeLockHeldError, acquire_path
 
 
 @contextmanager

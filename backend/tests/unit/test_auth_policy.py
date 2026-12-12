@@ -155,7 +155,7 @@ def test_legacy_workspace_role_header_does_not_override_session_role(page_servic
 def test_authentication_channel_sets_honest_actor_provenance():
     from uuid import uuid4
 
-    from backend.policy.auth import _actor_from_user
+    from backend.services.auth.request_actor import _actor_from_user
     from backend.services.session_service import AuthenticatedUser
 
     user = AuthenticatedUser(
@@ -180,7 +180,7 @@ def test_authentication_channel_sets_honest_actor_provenance():
 def _pat_actor(*, workspace_id, scopes=("mcp:write",)):
     from uuid import uuid4
 
-    from backend.policy.auth import ActorContext
+    from backend.services.auth.request_actor import ActorContext
 
     return ActorContext(
         actor_kind="human",

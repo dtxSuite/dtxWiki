@@ -1116,7 +1116,7 @@ def test_gc_waits_for_an_in_flight_owner_registration_instead_of_trashing(
 
     from sqlalchemy import event
 
-    from backend.services.db_write_intent import acquire_write_intent
+    from backend.repositories.db_write_intent import acquire_write_intent
 
     gc_engine = make_engine(installed_blob.database_url)
     gc_factory = make_session_factory(gc_engine)

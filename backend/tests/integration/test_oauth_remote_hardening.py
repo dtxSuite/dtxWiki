@@ -790,7 +790,7 @@ def test_refresh_token_lifetime_is_usable_and_rotation_slides(
 def test_refresh_refusal_reason_reaches_audit_and_metrics(
     page_service, oauth_clock, reason
 ):
-    from backend.api import metrics
+    from backend.app import metrics
     from backend.models.oauth import OAuthConsent
     from backend.models.user import User
 
@@ -874,7 +874,7 @@ def test_refresh_refusal_reason_reaches_audit_and_metrics(
         assert tokens["refresh_token"] not in serialized_payload
         assert token_hash(tokens["refresh_token"]) not in serialized_payload
 
-    samples = metrics._counter_snapshot()["oauth_token_grants_total"]
+    samples = metrics.counter_snapshot()["oauth_token_grants_total"]
     assert any(
         ("refusal_reason", reason) in labels and count == 1
         for labels, count in samples.items()
@@ -882,7 +882,7 @@ def test_refresh_refusal_reason_reaches_audit_and_metrics(
 
 
 def test_refresh_metric_uses_the_service_refusal_registry():
-    from backend.api import metrics
+    from backend.app import metrics
     from backend.services import oauth_service
 
     assert metrics.REFRESH_REFUSAL_REASONS is oauth_service.REFRESH_REFUSAL_REASONS

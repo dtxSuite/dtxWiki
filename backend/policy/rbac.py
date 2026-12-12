@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from backend.app.db_errors import is_database_schema_mismatch
+from backend.domain.read_errors import RejectedByPolicyError
 from backend.models.workspace import MCPClient, Workspace, WorkspaceMembership
 from backend.models.workspace_credential_grant import WorkspaceCredentialGrant
 from backend.policy.trust_boundaries import (
@@ -14,7 +15,6 @@ from backend.policy.trust_boundaries import (
     check_actor_can_access,
     required_role_to_action,
 )
-from backend.services.read_errors import RejectedByPolicyError
 
 # Authenticated bearer token kinds that represent a connected MCP client whose
 # Settings > Access row can be toggled Disabled. Human sessions have no
@@ -288,13 +288,13 @@ def _effective_scopes_from_workspace_grant(
     ``(workspace_id, credential_kind, credential_id)``.
     ``actor.token_id`` is the credential identity: for a PAT actor it is
     ``ApiToken.id`` (``ApiTokenActor.token_id`` in
-    ``api_token_service.authenticate_token``, threaded through
-    ``backend.policy.auth._authenticate_api_token``'s ``token_id=primary.
-    token_id``), the exact value ``credential_replica_service``'s PAT path
+    ``api_token_service.authenticate_token``, set as the actor's ``token_id``
+    by ``request_actor._authenticate_api_token``), the exact value
+    ``credential_replica_service``'s PAT path
     writes ``WorkspaceCredentialGrant.credential_id`` as (its own docstring:
     "credential_id IS the PK's token_id"). For an oauth_jwt actor it is the
-    refresh-token family's ``grant_id`` (``backend.policy.auth.
-    _authenticate_oauth_token``'s ``token_id=actor.grant_id``, itself
+    refresh-token family's ``grant_id`` (``request_actor._authenticate_oauth_token``'s
+    ``token_id=actor.grant_id``, itself
     ``OAuthService.verify_access_token``'s JWT ``grant_id`` claim), the same
     identifier ``resolve_oauth_replica_credential_id`` resolves and the OAuth
     fan-out path writes ``WorkspaceCredentialGrant.credential_id`` as. Both

@@ -24,7 +24,7 @@ from markdown_it.rules_inline.text import text as parse_text
 from markdown_it.token import Token
 from markdown_it.utils import EnvType
 
-from backend.context_media.domain.rendered_markdown import (
+from backend.domain.rendered_markdown import (
     RENDERED_BLOCKS,
     RENDERED_MARKDOWN,
     RenderedMarkdownAnalysis,

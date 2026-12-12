@@ -26,6 +26,7 @@ from backend.context_media.domain import (
     StaleUsageTokenError,
 )
 from backend.models.workspace import Workspace
+from backend.repositories.actor_display import resolve_actor_display_names
 from backend.repositories.admin_context_media_repo import AdminAttachmentRepository
 from backend.services.audit_service import AuditService
 from backend.services.context_media_attachments import (
@@ -33,7 +34,6 @@ from backend.services.context_media_attachments import (
     decode_attachment_cursor,
     encode_attachment_cursor,
 )
-from backend.utils.actor_display import resolve_actor_display_names
 
 # Export the error boundary without making the API layer depend on domain types.
 AdminAttachmentError = ContextMediaError

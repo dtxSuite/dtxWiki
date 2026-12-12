@@ -20,6 +20,11 @@ from sqlalchemy.orm import Mapped, mapped_column, object_session, relationship, 
 from sqlalchemy.orm.exc import DetachedInstanceError
 from sqlalchemy.sql.elements import conv
 
+from backend.context_versions.domain import (
+    ContentDescriptor,
+    ContextVersionStorageError,
+)
+from backend.domain.read_errors import ContextStorageServiceError
 from backend.models.base import (
     Base,
     CreatedAtMixin,
@@ -335,14 +340,17 @@ class ContextPageVersion(UuidPrimaryKeyMixin, CreatedAtMixin, Base):
         foreign_keys=[page_id],
     )
 
+    def content_descriptor(self) -> ContentDescriptor:
+        return ContentDescriptor(
+            content_format=self.content_format,
+            format_version=self.format_version,
+            media_type=self.media_type,
+            encoding=self.encoding,
+        )
+
     def _read_body_md(self) -> str:
         """Read the version's content without materializing history in SQL."""
         from backend.context_versions.codecs import codec_for
-        from backend.context_versions.domain import (
-            ContentDescriptor,
-            ContextVersionStorageError,
-        )
-        from backend.services.context_version_storage import ContextStorageServiceError
 
         try:
             stored = self._body_md
@@ -358,9 +366,7 @@ class ContextPageVersion(UuidPrimaryKeyMixin, CreatedAtMixin, Base):
             raise ContextStorageServiceError("context_repository_unavailable")
         if self.commit_oid is None:
             raise ContextStorageServiceError("context_snapshot_invalid")
-        descriptor = ContentDescriptor(
-            self.content_format, self.format_version, self.media_type, self.encoding
-        )
+        descriptor = self.content_descriptor()
         key = (self.commit_oid, descriptor, self.content_byte_size)
         cached = self.__dict__.get("_git_body_md")
         if cached is not None and cached[0] == key:
@@ -390,12 +396,6 @@ class ContextPageVersion(UuidPrimaryKeyMixin, CreatedAtMixin, Base):
 
     def _read_block_map(self) -> list | None:
         """Read archived identities from the same immutable snapshot as the body."""
-        from backend.context_versions.domain import ContextVersionStorageError
-        from backend.services.context_version_storage import (
-            ContextStorageServiceError,
-            descriptor_for,
-        )
-
         try:
             stored = self._block_map
         except DetachedInstanceError as exc:
@@ -408,7 +408,7 @@ class ContextPageVersion(UuidPrimaryKeyMixin, CreatedAtMixin, Base):
         )
         if reader is None:
             raise ContextStorageServiceError("context_repository_unavailable")
-        descriptor = descriptor_for(self)
+        descriptor = self.content_descriptor()
         key = (self.commit_oid, descriptor)
         cached = self.__dict__.get("_git_block_map")
         if cached is not None and cached[0] == key:

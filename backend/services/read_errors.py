@@ -1,5 +1,5 @@
-class ReadServiceError(RuntimeError):
-    error_code = "internal_error"
+from backend.domain.read_errors import ReadServiceError as ReadServiceError
+from backend.domain.read_errors import RejectedByPolicyError as RejectedByPolicyError
 
 
 class ReadNotFoundError(ReadServiceError):
@@ -23,26 +23,6 @@ class PageNameOccupiedError(ReadServiceError):
         super().__init__(
             "page name is occupied by content this actor is not allowed to edit"
         )
-
-
-class RejectedByPolicyError(ReadServiceError):
-    error_code = "rejected_by_policy"
-
-    def __init__(
-        self,
-        message: str = "workspace access denied",
-        *,
-        error_code: str | None = None,
-        warnings: list | None = None,
-    ) -> None:
-        super().__init__(message)
-        if error_code is not None:
-            self.error_code = error_code
-        # A refusal the caller can act on carries the defects it found, in the
-        # caller's own coordinates. The REST layer relays these through the
-        # error body's warnings channel so a client can render them instead of
-        # re-deriving why the write was refused.
-        self.warnings = list(warnings or [])
 
 
 class ReadValidationError(ReadServiceError):

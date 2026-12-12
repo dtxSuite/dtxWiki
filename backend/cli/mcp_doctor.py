@@ -10,7 +10,7 @@ import anyio
 import httpx
 
 from backend.app.settings import Settings, oauth_token_lifetime_report
-from backend.cli.mcp_url import normalize_mcp_endpoint_url
+from backend.utils.mcp_url import normalize_mcp_endpoint_url
 
 
 @dataclass(frozen=True)

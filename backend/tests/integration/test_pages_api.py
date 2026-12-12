@@ -23,8 +23,9 @@ from backend.models import (
     WorkspaceTreeNode,
 )
 from backend.models.library import LibraryItemTombstone
-from backend.policy.auth import ActorContext, get_rest_actor
+from backend.policy.auth import ActorContext
 from backend.repositories import context_page_repo
+from backend.services.auth.request_actor import get_rest_actor
 from backend.services.context_lifecycle import apply_context_publication
 from backend.services.domain_read import DomainReadService
 from backend.tests.conftest import (

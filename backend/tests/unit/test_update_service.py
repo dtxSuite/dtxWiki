@@ -351,8 +351,6 @@ def _rollback_settings(tmp_path):
 
 
 def test_run_rollback_reinstalls_old_then_restores(monkeypatch, tmp_path):
-    from backend.cli import prod_setup
-
     settings, base = _rollback_settings(tmp_path)
     keyring = base / backup_service.LLM_KEYRING_BACKUP_NAME
     keyring.write_text("BACKED UP KEYRING", encoding="utf-8")
@@ -393,7 +391,7 @@ def test_run_rollback_reinstalls_old_then_restores(monkeypatch, tmp_path):
     monkeypatch.setattr(us.healthcheck, "poll_health_ready", lambda _url: True)
     grants = []
     monkeypatch.setattr(
-        prod_setup,
+        backup_service,
         "set_key_ownership",
         lambda path, group, **_kw: grants.append((path, group)),
     )

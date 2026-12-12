@@ -33,6 +33,11 @@ from backend.models.tree import WorkspaceTreeNode
 from backend.models.workspace import Workspace
 from backend.policy.auth import ActorContext
 from backend.policy.trust_boundaries import _role_allows, actor_can_read_drafts
+from backend.repositories.actor_display import DeferredIdentityLabels
+from backend.repositories.context_review_disposition import (
+    context_version_review_metadata,
+)
+from backend.repositories.context_visibility import PUBLISHED_CONTEXT_VERSION_STATUSES
 from backend.repositories.workspace_scoped import select_in_workspace
 from backend.schemas.graph import (
     GRAPH_NODE_RECORD_LIMIT,
@@ -51,15 +56,10 @@ from backend.schemas.graph import (
     GraphTimelineEvent,
 )
 from backend.services.actor_visible_read import (
-    PUBLISHED_CONTEXT_VERSION_STATUSES,
     actor_can_read_audit_records,
     context_version_is_visible,
 )
 from backend.services.context_lifecycle import project_context_version
-from backend.services.context_review_disposition import (
-    context_version_review_metadata,
-)
-from backend.services.context_version_refs import written_context_version_id
 from backend.services.graph_observation_service import GraphObservationService
 from backend.services.graph_rank import (
     DENOMINATOR_KINDS,
@@ -98,7 +98,7 @@ from backend.services.graph_session_activity import (
     SessionAccess,
 )
 from backend.services.read_errors import ReadNotFoundError, ReadValidationError
-from backend.utils.actor_display import DeferredIdentityLabels
+from backend.utils.context_version_refs import written_context_version_id
 
 GRAPH_TRANSPORT_NAMESPACE = UUID("9fa0a65c-22fc-5e2f-bc73-0bcd967fd57a")
 GRAPH_OBSERVATION_RAW_SCAN_LIMIT = 1_024

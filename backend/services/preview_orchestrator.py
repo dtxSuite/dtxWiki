@@ -44,13 +44,13 @@ from backend.models.library import (
     LibraryRunPreviewDetail,
 )
 from backend.models.media import SecurityBlockedBlobRow
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.media_blob_reference import (
     BlobReferenceOwnerKind,
     SqlAlchemyBlobReferenceLedger,
     lock_workspace_blob_reference_intent,
 )
 from backend.repositories.workspace_scoped import get_in_workspace
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.job_queue import JobQueueService
 from backend.services.library_blob_storage import (
     FilesystemBlobHandle,

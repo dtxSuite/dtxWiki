@@ -16,9 +16,9 @@ from backend.app.settings import Settings
 from backend.models.base import Base
 from backend.models.context import ContextPage, ContextPageVersion, PageLink
 from backend.models.workspace import Workspace
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.scripts.seed_dev import seed_default_workspace
 from backend.services.context_lifecycle import apply_context_publication
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.page_service import PageService
 from backend.services.workspace_graph_service import WorkspaceGraphService
 from backend.tests.conftest import authenticate_test_client_in_workspace

@@ -13,6 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from backend.context_media.ports import ContextMediaRepository
+from backend.domain.context_close_reasons import CLOSE_REASON_REJECTED
 from backend.domain.input_policy import validate_text
 from backend.models.agent import AgentPage, AgentPageVersion
 from backend.models.audit import AuditEvent
@@ -26,6 +27,11 @@ from backend.models.workspace import Workspace, default_actor_id
 from backend.policy.auth import ActorContext
 from backend.policy.rbac import role_allows
 from backend.policy.trust_boundaries import actor_can_read_drafts
+from backend.repositories.actor_display import (
+    resolve_actor_display_name,
+    resolve_actor_display_names,
+)
+from backend.repositories.db_write_intent import acquire_workspace_write_intent
 from backend.repositories.review_receipts import decision_id_conflict
 from backend.repositories.workspace_scoped import (
     get_in_workspace,
@@ -70,13 +76,6 @@ from backend.services.actor_visible_read import (
 )
 from backend.services.audit_service import AuditService
 from backend.services.body_preparer import BodyPreparer
-from backend.services.context_version_refs import (
-    CONTEXT_VERSION_REF_PREFIX,
-    context_version_ref,
-    referenced_context_version_id,
-    written_context_version_id,
-)
-from backend.services.db_write_intent import acquire_workspace_write_intent
 from backend.services.job_queue import (
     JobQueueService,
     context_page_undo_embed_idempotency_key,
@@ -115,9 +114,11 @@ from backend.services.review_risk_policy import (
 )
 from backend.services.review_supersession import supersede_review_with_lineage
 from backend.services.review_targets import operation_version_id, project_review_target
-from backend.utils.actor_display import (
-    resolve_actor_display_name,
-    resolve_actor_display_names,
+from backend.utils.context_version_refs import (
+    CONTEXT_VERSION_REF_PREFIX,
+    context_version_ref,
+    referenced_context_version_id,
+    written_context_version_id,
 )
 from backend.utils.uuid import parse_uuid_or_none
 
@@ -2671,7 +2672,6 @@ class ReviewService:
             plan = rejection_impact.plan
             if version.version_status == "draft":
                 from backend.services.context_lifecycle import (
-                    CLOSE_REASON_REJECTED,
                     record_context_decision,
                 )
 

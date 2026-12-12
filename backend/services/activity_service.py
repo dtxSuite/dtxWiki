@@ -19,6 +19,12 @@ from backend.models.review import ReviewItem
 from backend.models.tree import WorkspaceTreeNode
 from backend.models.workspace import MCPClient
 from backend.policy.auth import ActorContext
+from backend.repositories.actor_display import (
+    DeferredIdentityLabels,
+    resolve_actor_display_names,
+    resolve_mcp_client_actor_details,
+    workspace_plane_actor_display_names,
+)
 from backend.repositories.workspace_scoped import (
     get_in_workspace,
     select_in_workspace,
@@ -42,12 +48,6 @@ from backend.services.job_read_service import public_job_failure_code
 from backend.services.read_errors import ReadValidationError
 from backend.services.review_service import ReviewService
 from backend.services.tree_read import TreeReadService
-from backend.utils.actor_display import (
-    DeferredIdentityLabels,
-    resolve_actor_display_names,
-    resolve_mcp_client_actor_details,
-    workspace_plane_actor_display_names,
-)
 
 
 class PageActivityScope:

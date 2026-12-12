@@ -9,6 +9,7 @@ import pytest
 
 from backend.app.runtime_resources import RuntimeResourceError, RuntimeResources
 from backend.services.ops import runtime_lock
+from backend.utils import file_lock
 
 
 def resources(monkeypatch, root, database, suffix=""):
@@ -153,6 +154,6 @@ def test_windows_primitive_failure_is_not_reported_as_a_strict_lock(monkeypatch)
 
     monkeypatch.setattr(builtins, "__import__", missing_msvcrt)
     # Legacy optional callers retain their documented best-effort behavior.
-    assert runtime_lock._lock_windows(-1, "shared") is True
+    assert file_lock._lock_windows(-1, "shared") is True
     with pytest.raises(OSError, match="could not be acquired"):
-        runtime_lock._lock_windows(-1, "shared", strict=True)
+        file_lock._lock_windows(-1, "shared", strict=True)

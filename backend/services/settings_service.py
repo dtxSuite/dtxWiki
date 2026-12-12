@@ -27,6 +27,10 @@ from backend.models.workspace import (
     Workspace,
 )
 from backend.policy.auth import ActorContext
+from backend.repositories.db_write_intent import (
+    acquire_workspace_write_intent,
+    acquire_write_intent,
+)
 from backend.schemas.settings import (
     PolicyCard,
     SettingsMcpClientDeleteData,
@@ -44,10 +48,6 @@ from backend.services.context_media_policy import (
     validate_retention_hours,
 )
 from backend.services.db_read_snapshot import acquire_consistent_read_snapshot
-from backend.services.db_write_intent import (
-    acquire_workspace_write_intent,
-    acquire_write_intent,
-)
 from backend.services.library_formats import (
     LIBRARY_FORMAT_POLICY_ALIASES,
     LIBRARY_SUPPORTED_POLICY_FORMAT_IDS,

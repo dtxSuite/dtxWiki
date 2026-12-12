@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from backend.services.browser_routes import render_typescript  # noqa: E402
+from backend.domain.browser_routes import render_typescript  # noqa: E402
 
 DESTINATION = (
     ROOT / "frontend/src/shared/lib/browserRoutes.gen.ts"

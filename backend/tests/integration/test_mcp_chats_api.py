@@ -524,7 +524,7 @@ def test_mcp_chats_preview_purge_is_browser_session_only():
     )
 
     with pytest.raises(HTTPException) as exc_info:
-        rest_scopes.require_token_scope(request, actor)
+        rest_scopes.scope_authenticated_actor(request, actor)
 
     assert exc_info.value.status_code == 403
     assert exc_info.value.detail == {

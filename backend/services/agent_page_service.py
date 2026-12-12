@@ -14,6 +14,8 @@ from backend.models.change import ChangeOperation, ChangeSet
 from backend.models.review import ReviewItem
 from backend.models.workspace import Workspace
 from backend.policy.auth import ActorContext
+from backend.repositories.actor_display import resolve_actor_display_name
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.schemas.agent import (
     SENSITIVE_AGENT_PAGE_CATEGORIES,
     AgentPageActivateResult,
@@ -30,7 +32,6 @@ from backend.services.context_links import (
     editor_link_actor,
     normalize_index_refs_with_report,
 )
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.read_errors import (
     ReadNotFoundError,
     ReadValidationError,
@@ -44,7 +45,6 @@ from backend.services.review_risk_policy import (
 )
 from backend.services.tree_service import ensure_primary_tree_placement
 from backend.spi.types import AI_PROVENANCES
-from backend.utils.actor_display import resolve_actor_display_name
 from backend.utils.content_recency import normalize_content_recency
 from backend.utils.page_frontmatter import validate_agent_markdown_input
 from backend.utils.uuid import parse_uuid_or_none

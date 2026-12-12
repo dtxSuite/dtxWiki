@@ -14,6 +14,11 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from backend.domain.password_recovery_policy import (
+    DEFAULT_PASSWORD_RESET_TTL_SECONDS,
+    MAX_PASSWORD_RESET_TTL_SECONDS,
+    MIN_PASSWORD_RESET_TTL_SECONDS,
+)
 from backend.models.api_token import ApiToken
 from backend.models.auth_identity import UserIdentity
 from backend.models.base import utc_now
@@ -21,9 +26,9 @@ from backend.models.mail import EmailOutbox, PasswordRecoveryRateLimitSlot
 from backend.models.password_reset import PasswordResetToken
 from backend.models.server_admin import ServerAdmin
 from backend.models.user import User
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.audit_service import AuditService
 from backend.services.credential_hashing import CredentialHasher
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.mail_delivery import (
     EMAIL_VERIFICATION_LINK_PATH,
     PASSWORD_RESET_LINK_PATH,
@@ -45,9 +50,6 @@ PASSWORD_RESET_TOKEN_PREFIX = "dtxr_"
 EMAIL_VERIFICATION_TOKEN_PREFIX = "dtxe_"
 PASSWORD_RESET_TOKEN_NAMESPACE = "dtxwiki.password_reset.v1"
 EMAIL_VERIFICATION_TOKEN_NAMESPACE = "dtxwiki.email_verification.v1"
-DEFAULT_PASSWORD_RESET_TTL_SECONDS = 30 * 60
-MIN_PASSWORD_RESET_TTL_SECONDS = 5 * 60
-MAX_PASSWORD_RESET_TTL_SECONDS = 24 * 60 * 60
 DEFAULT_EMAIL_VERIFICATION_TTL_SECONDS = 24 * 60 * 60
 PASSWORD_RECOVERY_RATE_LIMIT_WINDOW_SECONDS = 15 * 60
 PASSWORD_RECOVERY_RATE_LIMIT_PER_IP = 8

@@ -1,4 +1,4 @@
-"""Frozen CHECK expressions need one in-memory scenario, no Alembic/bootstrap.
+"""Current CHECK expressions need one in-memory scenario, no Alembic/bootstrap.
 
 Keep field cases together; do not multiply tests or databases per rule.
 """
@@ -7,7 +7,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.exc import IntegrityError
 
-from backend.migrations.revision_modules.v0_1.input_restrictions_v1 import (
+from backend.models.input_storage import (
     RULES,
     StoredInputCheck,
 )

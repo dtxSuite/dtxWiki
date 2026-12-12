@@ -7,12 +7,14 @@ may supply additional IDs, so unknown representations are never reported missing
 import unicodedata
 from urllib.parse import unquote
 
-from backend.context_media.domain.markdown_media import _rendered_page_body
-from backend.context_media.domain.rendered_markdown import RenderedMarkdownAnalysis
+from backend.domain.rendered_markdown import (
+    RenderedMarkdownAnalysis,
+    rendered_page_body,
+)
 
 
 def markdown_fragment_statuses(body: str, fragments) -> dict[str, bool | None]:
-    rendered, _offset = _rendered_page_body(body)
+    rendered, _offset = rendered_page_body(body)
     tokens = RenderedMarkdownAnalysis(rendered).tokens
     anchors, used = set(), set()
     uncertain = False

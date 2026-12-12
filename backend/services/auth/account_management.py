@@ -10,10 +10,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from backend.models.auth_identity import UserIdentity
 from backend.models.user import User
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.auth.events import AuthEvents
 from backend.services.auth.login_transactions import AuthFlowError
 from backend.services.auth.provider_registry import ProviderRegistry
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.session_service import (
     AuthenticatedUser,
     SessionResult,

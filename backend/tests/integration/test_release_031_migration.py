@@ -43,9 +43,11 @@ from backend.models.review import ReviewItem
 from backend.models.tree import WorkspaceTreeNode
 from backend.models.workspace import MCPClient
 from backend.policy.auth import ActorContext
+from backend.repositories.context_review_disposition import (
+    context_version_review_metadata,
+)
 from backend.schemas.context_write import ReviewDecisionRequest
 from backend.scripts.seed_dev import seed_default_workspace
-from backend.services.context_review_disposition import context_version_review_metadata
 from backend.services.domain_read import DomainReadService
 from backend.services.review_service import ReviewService
 from backend.tests.integration.test_context_review_publish import _seed_review

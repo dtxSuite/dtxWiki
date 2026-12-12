@@ -8,13 +8,13 @@ from backend.models.context import ContextPage
 from backend.models.favorite import UserFavorite
 from backend.models.library import LibraryItem
 from backend.policy.auth import ActorContext
+from backend.repositories.db_write_intent import acquire_workspace_write_intent
 from backend.schemas.tree import FavoritePayload, FavoriteTargetKind
 from backend.services.actor_visible_read import (
     agent_page_visible,
     context_page_visible,
     library_item_visible,
 )
-from backend.services.db_write_intent import acquire_workspace_write_intent
 from backend.services.read_errors import ReadNotFoundError, ScopeDeniedError
 
 

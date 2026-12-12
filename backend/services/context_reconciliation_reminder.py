@@ -12,8 +12,8 @@ from backend.models.context import ContextPage, ContextPageVersion
 from backend.models.job import Job
 from backend.models.review import ReviewItem
 from backend.models.workspace import Workspace
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.audit_service import AuditService
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.job_queue import JobQueueService
 from backend.services.review_risk_policy import normalized_review_policy
 

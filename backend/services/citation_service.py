@@ -8,6 +8,8 @@ from backend.models.base import utc_now
 from backend.models.context import ContextPageVersion
 from backend.policy.mcp_scopes import has_required_scope
 from backend.repositories.context_page_repo import get_page_by_id_for_update
+from backend.repositories.context_visibility import PUBLISHED_CONTEXT_VERSION_STATUSES
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.workspace_scoped import get_in_workspace
 from backend.schemas.context_write import (
     CiteRequest,
@@ -16,11 +18,9 @@ from backend.schemas.context_write import (
 )
 from backend.schemas.page import DraftPlacement
 from backend.services.actor_visible_read import (
-    PUBLISHED_CONTEXT_VERSION_STATUSES,
     context_version_is_visible,
 )
 from backend.services.audit_service import AuditService
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.document_references import (
     ReferenceDeltaConflict,
     apply_reference_delta,

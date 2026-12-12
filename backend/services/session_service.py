@@ -521,9 +521,9 @@ def build_session_token_codec(settings: Settings) -> SessionTokenCodec:
 
     The construction is duplicated at every call site otherwise (the REST
     dependency in backend.api.auth and the cookie path in
-    backend.policy.auth), and each site has to be edited in lockstep whenever
-    a lifetime field is added. A site that misses one silently falls back to
-    the module defaults instead of the operator's configuration.
+    backend.services.auth.request_actor). Every call site would otherwise
+    need to pass each new lifetime setting to avoid falling back to the
+    module defaults.
     """
 
     return SessionTokenCodec(

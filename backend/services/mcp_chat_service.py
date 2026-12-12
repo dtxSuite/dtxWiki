@@ -35,6 +35,7 @@ from backend.models.mcp_trace import MCPToolCall
 from backend.models.workspace import MCPClient
 from backend.policy.auth import ActorContext
 from backend.policy.mcp_scopes import FOCUSED_READ_TOOLS
+from backend.repositories.db_write_intent import acquire_workspace_write_intent
 from backend.repositories.mcp_chat_projection import (
     ChatPageProjection,
     ProjectionLink,
@@ -85,7 +86,6 @@ from backend.services.actor_visible_read import (
     library_item_visible,
 )
 from backend.services.audit_service import AuditService
-from backend.services.db_write_intent import acquire_workspace_write_intent
 from backend.services.mcp_artifact_activity import (
     ArtifactLinkCandidate as ArtifactLinkCandidate,
 )

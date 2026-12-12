@@ -17,6 +17,10 @@ from backend.models.change import ChangeOperation
 from backend.models.context import ContextPage, ContextPageVersion, ContextVersionParent
 from backend.models.review import ReviewItem
 from backend.policy.trust_boundaries import actor_can_read_drafts
+from backend.repositories.context_review_disposition import (
+    OPEN_CONTEXT_REVIEW_STATUSES,
+    select_context_version_reviews,
+)
 from backend.repositories.workspace_scoped import (
     get_in_workspace,
     select_in_workspace,
@@ -28,16 +32,12 @@ from backend.schemas.context_drafts import (
     ContextDraftSummary,
     OpenDrafts,
 )
-from backend.services.context_review_disposition import (
-    OPEN_CONTEXT_REVIEW_STATUSES,
-    select_context_version_reviews,
-)
-from backend.services.context_version_refs import (
+from backend.services.list_pagination import keyset_utc_timestamp
+from backend.services.read_errors import ReadNotFoundError, ReadValidationError
+from backend.utils.context_version_refs import (
     context_version_ref,
     written_context_version_id,
 )
-from backend.services.list_pagination import keyset_utc_timestamp
-from backend.services.read_errors import ReadNotFoundError, ReadValidationError
 
 
 def _reviews_for_versions(session, workspace_id, versions):

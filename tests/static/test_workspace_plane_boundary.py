@@ -391,7 +391,7 @@ CONTROL_SESSION_FACTORY_ALLOWLIST: dict[str, str] = {
         "analysis this file's docstring declines; closing it needs a test that "
         "drives the ROUTE through a split provider."
     ),
-    "backend/policy/auth.py": (
+    "backend/services/auth/request_actor.py": (
         "_session_factory backs get_rest_actor/authenticate_bearer_token's "
         "actor resolution: User (session cookie, backend/models/user.py), "
         "ApiToken/OAuth grant validation, and _default_workspace_access's "
@@ -503,7 +503,8 @@ SESSION_FACTORY_DEP_ALLOWLIST: dict[str, str] = {
         "consent whose workspace could not be read is excluded from the "
         "eligible set entirely, because the pre-fix shape could not see a "
         "disabled MCPClient, judged the consent expired, and deleted it. "
-        "backend/policy/auth.py constructs an OAuthService with no provider "
+        "backend/services/auth/request_actor.py constructs an OAuthService "
+        "with no provider "
         "on purpose -- verify_access_token touches only control-plane tables "
         "-- and the consent methods raise if they are ever reached there. "
         "Pinned by backend/tests/integration/test_cloud_composition.py::"
@@ -545,7 +546,7 @@ SESSION_FACTORY_DEP_ALLOWLIST: dict[str, str] = {
         "workspace-plane except the display name behind a human actor id, and "
         "`users` is control-plane. Both routes read the feed on "
         "WorkspaceSessionFactoryDep with a DeferredIdentityLabels sink "
-        "(backend/utils/actor_display.py), CLOSE that session, and only then "
+        "(backend/repositories/actor_display.py), CLOSE that session, and only then "
         "open this one to write the human labels in -- the ordering "
         "backend/api/deps.py's workspace_access requires, not a nested pair of "
         "sessions. The MCP-client half stays on the workspace session on "
@@ -1126,17 +1127,19 @@ def test_workspace_factory_gate_catches_the_documented_pre_fix_shape(
 # ---------------------------------------------------------------------------
 # PLANE-ACTIVITY-USERS: who reads an identity label, and on whose session.
 # ---------------------------------------------------------------------------
-# `users` is control-plane. Every helper in backend/utils/actor_display.py that
+# `users` is control-plane. Every helper in backend/repositories/actor_display.py that
 # touches it therefore needs an identity-plane session, and a module that calls
 # one with the workspace session its caller handed it is reading a table that
 # does not exist on a real shard.
 #
-# This is a census, not an allowlist: it names every importer of that module
-# WITH its status, so "fixed" and "unfixed" are both recorded and neither is
-# silent. It is what keeps FINDING 3 in backend/api/read.py's entry above from
-# rotting -- add or remove an importer and this goes red until the record is
-# rewritten.
+# This records every importer of the repository and its API-facing service
+# exports. Both fixed and unfixed paths in FINDING 3 stay visible when a
+# consumer changes where it imports the helpers.
 ACTOR_DISPLAY_IDENTITY_READERS: dict[str, str] = {
+    "backend/services/actor_display.py": (
+        "Re-exports the helpers used by the API boundary. The route picks "
+        "the identity-plane session and applies the labels."
+    ),
     "backend/services/user_deletion_service.py": (
         "FIXED. keep_departed_author_name writes the leaver's name to "
         "control-plane app_metadata in the same identity transaction that "
@@ -1214,7 +1217,7 @@ ACTOR_DISPLAY_IDENTITY_READERS: dict[str, str] = {
     ),
 }
 
-# Not importers of backend/utils/actor_display.py, so the census below cannot
+# Not importers of backend/repositories/actor_display.py, so the census below cannot
 # see them; recorded here because they are the same defect on a different
 # control-plane table and the class record has to cover the class.
 IDENTITY_READS_OUTSIDE_THE_ACTOR_DISPLAY_MODULE: dict[str, str] = {
@@ -1237,7 +1240,10 @@ def actor_display_importers(*, root: Path = ROOT) -> set[str]:
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.ImportFrom)
-                and node.module == "backend.utils.actor_display"
+                and node.module in {
+                    "backend.repositories.actor_display",
+                    "backend.services.actor_display",
+                }
             ):
                 hits.add(relative)
                 break
@@ -1287,7 +1293,7 @@ def test_actor_display_census_sees_a_new_importer(tmp_path: Path) -> None:
     write_fixture(
         tmp_path,
         "backend/services/new_label_reader.py",
-        "from backend.utils.actor_display import resolve_actor_display_name\n",
+        "from backend.repositories.actor_display import resolve_actor_display_name\n",
     )
     assert actor_display_importers(root=tmp_path) == {
         "backend/services/new_label_reader.py"
@@ -1417,7 +1423,7 @@ def test_activity_feed_resolves_identity_labels_on_the_identity_plane() -> None:
        generic "MCP client" instead of the registered name.
     """
 
-    from backend.utils.actor_display import (
+    from backend.repositories.actor_display import (
         DeferredIdentityLabels,
         resolve_mcp_client_actor_details,
     )
@@ -1602,8 +1608,8 @@ def test_identity_deferring_gate_catches_the_pre_fix_route_shape(
 
 def test_typed_activity_feed_preserves_deferred_labels_on_a_real_shard() -> None:
     from backend.policy.auth import ActorContext
+    from backend.repositories.actor_display import DeferredIdentityLabels
     from backend.services.activity_feed_service import ActivityFeedService
-    from backend.utils.actor_display import DeferredIdentityLabels
 
     control, shard, workspace_id, user_id, _client_id = _two_plane_activity_fixture()
     deferred = DeferredIdentityLabels()

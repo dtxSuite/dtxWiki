@@ -17,6 +17,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, validates
 
+from backend.domain.review_policy import default_review_policy
 from backend.models.base import (
     Base,
     CreatedAtMixin,
@@ -95,12 +96,6 @@ def default_agent_injection_policy() -> dict[str, Any]:
             "memory": "task_matched",
         },
     }
-
-
-def default_review_policy() -> dict[str, Any]:
-    from backend.services.review_risk_policy import default_review_policy as default
-
-    return default()
 
 
 class Workspace(UuidPrimaryKeyMixin, CreatedAtMixin, Base):

@@ -30,6 +30,10 @@ from backend.models.llm_connection import UserLLMConnection, WorkspaceLLMConnect
 from backend.models.user import User
 from backend.models.workspace import Workspace, WorkspaceMembership
 from backend.policy.rbac import normalize_role
+from backend.repositories.db_write_intent import (
+    acquire_workspace_write_intent,
+    acquire_write_intent,
+)
 from backend.schemas.llm_connection import (
     LLMConnectionCreate,
     LLMConnectionUpdate,
@@ -37,10 +41,6 @@ from backend.schemas.llm_connection import (
     PersonalLLMConnectionUpdate,
 )
 from backend.services.audit_service import AuditService
-from backend.services.db_write_intent import (
-    acquire_workspace_write_intent,
-    acquire_write_intent,
-)
 from backend.spi.types import ActorContext
 
 if TYPE_CHECKING:

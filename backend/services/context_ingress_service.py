@@ -30,6 +30,7 @@ from backend.models.tree import WorkspaceTreeNode
 from backend.models.workspace import Workspace
 from backend.policy.auth import ActorContext
 from backend.repositories.context_page_repo import insert_version
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.workspace_scoped import get_in_workspace
 from backend.schemas.context_ingress import (
     AskTurnPromoteRequest,
@@ -49,8 +50,6 @@ from backend.services.ask_visibility import (
 from backend.services.audit_service import AuditService
 from backend.services.body_preparer import BodyInput, BodyPreparer, WriteContext
 from backend.services.context_lifecycle import record_metadata_snapshot
-from backend.services.context_version_refs import context_version_ref
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.page_service import refresh_page_links
 from backend.services.read_errors import (
     ReadNotFoundError,
@@ -64,6 +63,7 @@ from backend.services.review_risk_policy import (
 from backend.services.tree_read import TreeReadService
 from backend.services.tree_service import ensure_primary_tree_placement
 from backend.spi.types import AI_PROVENANCES
+from backend.utils.context_version_refs import context_version_ref
 from backend.utils.uuid import parse_uuid_or_none
 
 

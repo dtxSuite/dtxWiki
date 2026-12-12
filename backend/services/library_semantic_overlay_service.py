@@ -19,12 +19,12 @@ from backend.models.library_semantic_overlay import LibrarySemanticOverlay
 from backend.models.workspace import WorkspaceMembership
 from backend.policy.auth import ActorContext
 from backend.policy.trust_boundaries import check_actor_can_access
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.workspace_scoped import get_in_workspace
 from backend.schemas.library_semantic import LIBRARY_SEMANTIC_MARKDOWN_MAX_BYTES
 from backend.schemas.page import BODY_MD_MAX_LENGTH
 from backend.services.actor_visible_read import actor_can_read_library_trust_level
 from backend.services.audit_service import AuditService
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.indexing.db_native import remove_document_chunks
 from backend.services.indexing.fts5 import sync_library_doc_sources
 from backend.services.job_queue import JobQueueService

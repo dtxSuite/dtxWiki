@@ -19,8 +19,8 @@ from backend.models.mcp_chat import (
 from backend.models.mcp_trace import MCPToolCall
 from backend.models.workspace import MCPClient
 from backend.policy.auth import ActorContext
+from backend.repositories.db_write_intent import acquire_workspace_write_intent
 from backend.repositories.workspace_scoped import select_in_workspace
-from backend.services.db_write_intent import acquire_workspace_write_intent
 from backend.services.mcp_artifact_activity import ArtifactLinkCandidate
 from backend.services.mcp_chat_service import (
     CONTEXT_EDIT_TOOLS,

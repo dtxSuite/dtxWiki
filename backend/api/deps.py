@@ -22,10 +22,11 @@ from backend.policy.rbac import (
     role_allows,
 )
 from backend.policy.rest_scopes import (
-    defer_token_scope_until_target,
-    require_token_scope,
+    defer_scope_for_authenticated_actor,
+    scope_authenticated_actor,
 )
 from backend.services.ask_service import AskService
+from backend.services.auth.request_actor import get_rest_actor
 from backend.services.read_errors import (
     BundleExpiredError,
     ChatOwnerUnresolvableError,
@@ -79,6 +80,18 @@ def get_database_provider(request: Request) -> DatabaseProvider:
     once per roster entry, so it needs the provider, not one bound factory.
     """
     return get_container_from_app(request).db
+
+
+def require_token_scope(
+    request: Request, actor: Annotated[ActorContext, Depends(get_rest_actor)]
+) -> ActorContext:
+    return scope_authenticated_actor(request, actor)
+
+
+def defer_token_scope_until_target(
+    request: Request, actor: Annotated[ActorContext, Depends(get_rest_actor)]
+) -> ActorContext:
+    return defer_scope_for_authenticated_actor(request, actor)
 
 
 RestActorDep = Annotated[ActorContext, Depends(require_token_scope)]

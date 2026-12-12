@@ -23,11 +23,11 @@ from sqlalchemy import event  # noqa: E402
 from sqlalchemy.engine import Engine  # noqa: E402
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 
+from backend.api.deps import require_token_scope  # noqa: E402
 from backend.app.container import assemble  # noqa: E402
 from backend.app.db import make_engine, make_session_factory  # noqa: E402
 from backend.app.main import create_app  # noqa: E402
 from backend.app.settings import Settings  # noqa: E402
-from backend.policy.rest_scopes import require_token_scope  # noqa: E402
 from backend.schemas.workspace_graph import (  # noqa: E402
     WorkspaceGraphOverviewRequest,
     WorkspaceGraphScenePayload,

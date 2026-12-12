@@ -14,6 +14,7 @@ from backend.catalog.mcp_apps import (
     CatalogRepository,
     get_mcp_app_catalog_repository,
 )
+from backend.domain.api_token_policy import ALLOWED_API_TOKEN_SCOPES
 from backend.domain.input_policy import (
     SHORT_TEXT_SPACES,
     normalize_short_text,
@@ -24,6 +25,7 @@ from backend.models.base import utc_now
 from backend.models.user import User
 from backend.models.workspace import Workspace, WorkspaceMembership
 from backend.policy.rbac import get_workspace_access, role_allows
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.audit_service import AuditService
 from backend.services.credential_hashing import CredentialHasher
 from backend.services.credential_replica_service import (
@@ -31,10 +33,8 @@ from backend.services.credential_replica_service import (
     register_fan_out,
 )
 from backend.services.db_read_snapshot import acquire_consistent_read_snapshot
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.session_service import AuthenticatedUser, authenticated_user
 
-ALLOWED_API_TOKEN_SCOPES = ("mcp:read", "mcp:write", "mcp:agent")
 LEGACY_GENERIC_MCP_CLIENT_TYPE = "generic"
 LEGACY_GENERIC_MCP_CLIENT_LABEL = "Generic MCP client"
 TOKEN_PREVIEW_LENGTH = 9
@@ -42,15 +42,7 @@ ACCESS_KEY_CURSOR_VERSION = 1
 ACCESS_KEY_SORT_VERSION = "created_at_desc_id_desc_v1"
 AccessKeyStatus = Literal["active", "expired", "revoked"]
 AccessKeyListStatus = Literal["active", "inactive", "expired", "revoked", "all"]
-# D-01v3/P10.3 decision B (.claude/plan/260909-p10-3-multi-workspace-credential.md
-# section 2.7): a credential's reach is now an allowed-workspace SET rather
-# than one workspace, so an unlimited-lifetime PAT's blast radius on leak is
-# larger than it used to be. REST defaults a create request that omits an
-# explicit expiry choice to this many days; an explicit `null` choice is
-# still honored as unlimited. PATs get no sliding/renewal-on-use -- see
-# ApiTokenCreateRequest.resolved_expires_at in backend/schemas/auth.py.
-ALLOWED_PAT_EXPIRES_IN_DAYS = (30, 90, 180, 365)
-DEFAULT_PAT_EXPIRES_IN_DAYS = 90
+
 
 
 class ApiTokenServiceError(RuntimeError):

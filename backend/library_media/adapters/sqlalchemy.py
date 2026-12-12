@@ -41,7 +41,7 @@ from backend.models.media import (
     WorkspaceMediaWriteIntent,
 )
 from backend.models.workspace import Workspace
-from backend.services.db_write_intent import acquire_write_intent
+from backend.repositories.db_write_intent import acquire_write_intent
 
 DEFAULT_WORKSPACE_MEDIA_QUOTA_BYTES = 10_000_000_000
 DEFAULT_LIBRARY_LOGICAL_QUOTA_BYTES = 10_000_000_000

@@ -35,7 +35,7 @@ from backend.catalog.mcp_apps.security import (
     is_safe_command_env_name,
     is_slash_command_shaped,
 )
-from backend.cli.mcp_url import normalize_mcp_endpoint_url
+from backend.utils.mcp_url import normalize_mcp_endpoint_url
 
 
 class SetupRenderError(RuntimeError):

@@ -4,12 +4,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from backend.schemas.common import RESTResponseBase
-from backend.services.password_recovery_service import (
+from backend.domain.password_recovery_policy import (
     DEFAULT_PASSWORD_RESET_TTL_SECONDS,
     MAX_PASSWORD_RESET_TTL_SECONDS,
     MIN_PASSWORD_RESET_TTL_SECONDS,
 )
+from backend.schemas.common import RESTResponseBase
 
 
 class AdminUserWorkspaceData(BaseModel):

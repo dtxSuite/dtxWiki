@@ -13,6 +13,11 @@ from backend.domain.input_policy import validate_text
 from backend.models.change import ChangeOperation, ChangeSet
 from backend.models.context import ContextPage, ContextPageVersion
 from backend.models.review import ReviewItem
+from backend.repositories.context_review_disposition import (
+    OPEN_CONTEXT_REVIEW_STATUSES,
+    select_context_version_reviews,
+)
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.schemas.context_edit import (
     DeleteBlockOperation,
     EditOperation,
@@ -47,13 +52,7 @@ from backend.services.context_push import (
     target_ids_for_operations,
     text_by_id,
 )
-from backend.services.context_review_disposition import (
-    OPEN_CONTEXT_REVIEW_STATUSES,
-    select_context_version_reviews,
-)
-from backend.services.context_version_refs import context_version_ref
 from backend.services.context_visibility import editable_context_version_id
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.lint.autofix import safe_normalize_markdown_legacy_v1
 from backend.services.read_errors import (
     ReadNotFoundError,
@@ -65,6 +64,7 @@ from backend.utils.block_identity import (
 )
 from backend.utils.block_map import compute_blocks
 from backend.utils.content_hash import content_hash as calculate_content_hash
+from backend.utils.context_version_refs import context_version_ref
 from backend.utils.markdown_parser import parse_markdown
 
 logger = logging.getLogger(__name__)

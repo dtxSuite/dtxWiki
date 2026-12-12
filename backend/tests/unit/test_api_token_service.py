@@ -20,7 +20,6 @@ from backend.models.audit import AuditEvent
 from backend.models.base import utc_now
 from backend.models.user import User
 from backend.models.workspace import Workspace, WorkspaceMembership
-from backend.policy.auth import _actor_from_user
 from backend.policy.rbac import grant_workspace_membership
 from backend.policy.trust_boundaries import actor_with_target_workspace_scope
 from backend.services.api_token_service import (
@@ -34,6 +33,7 @@ from backend.services.api_token_service import (
     api_token_by_id_for_update_statement,
     api_token_by_lookup_hash_for_update_statement,
 )
+from backend.services.auth.request_actor import _actor_from_user
 from backend.services.credential_hashing import CredentialHasher
 from backend.services.session_service import SessionService, SessionTokenCodec
 from backend.services.workspace_read import WorkspaceReadService

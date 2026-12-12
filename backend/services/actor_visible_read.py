@@ -17,11 +17,11 @@ from backend.policy.trust_boundaries import (
     actor_can_read_sensitive_agent_pages,
 )
 from backend.repositories.context_visibility import (
-    PUBLISHED_CONTEXT_VERSION_STATUSES,
+    context_version_is_visible as context_version_is_visible,
 )
 from backend.repositories.workspace_scoped import get_in_workspace
 from backend.schemas.agent import SENSITIVE_AGENT_PAGE_CATEGORIES
-from backend.services.context_version_refs import (
+from backend.utils.context_version_refs import (
     referenced_context_version_id,
     version_id_from_ref,
 )
@@ -165,37 +165,6 @@ def library_item_visible(
         "ready",
         "ready_partial",
     }
-
-
-def context_version_is_visible(
-    version: ContextPageVersion,
-    actor: ActorContext | None,
-) -> bool:
-    """Return whether an explicit Context version may be read by ``actor``."""
-
-    if version.version_status in PUBLISHED_CONTEXT_VERSION_STATUSES:
-        return True
-    # Drafts, closed and discarded versions share the draft-read boundary.
-    return actor_can_read_drafts(actor)
-
-
-def context_media_version_is_readable(
-    version: ContextPageVersion,
-    *,
-    current_published_version_id: UUID | None,
-    actor: ActorContext | None,
-) -> bool:
-    """Whether ``actor`` may read attachment bytes through this exact version.
-
-    Stricter than ``context_version_is_visible``: below the draft-read role,
-    attachment bytes are served only through the page's current published
-    version, even though older published bodies stay readable. The content
-    route and every listing preview share this one check.
-    """
-
-    if not context_version_is_visible(version, actor):
-        return False
-    return actor_can_read_drafts(actor) or version.id == current_published_version_id
 
 
 def context_parent_projection(
@@ -443,9 +412,7 @@ def resolve_visible_context_version(
     actor has no open edit. Callers may distinguish that state without exposing
     a hidden page's existence.
     """
-    # Deferred on purpose, not for lazy-loading. `backend.policy.auth` imports
-    # this module, so hoisting these to module scope raises ImportError on a
-    # partially initialized `policy.auth` at startup.
+    # Context visibility uses the predicates in this module during import.
     from backend.models.context import ContextPage, ContextPageVersion
     from backend.services.context_visibility import visible_context_version_id
 

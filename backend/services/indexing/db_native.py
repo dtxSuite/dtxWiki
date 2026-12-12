@@ -23,9 +23,9 @@ from backend.llm.base import EmbeddingProvider, EmbeddingRequest
 from backend.models.chunk import ContentChunk
 from backend.models.context import ContextPage, ContextPageVersion
 from backend.models.library import LibraryItem
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.workspace_scoped import select_in_workspace
 from backend.services.chunking import chunk_markdown, embedding_input
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.entity_ref import EntityKind
 from backend.services.library_canonical import (
     get_canonical_library_version,

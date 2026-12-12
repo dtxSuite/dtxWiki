@@ -40,6 +40,7 @@ from backend.models.document_reference import (
 from backend.models.library import LibraryArtifact, LibraryItem, LibraryItemVersion
 from backend.models.tree import WorkspaceTreeNode
 from backend.policy.auth import ActorContext
+from backend.repositories.context_visibility import PUBLISHED_CONTEXT_VERSION_STATUSES
 from backend.repositories.page_links import active_page_link_condition
 from backend.repositories.workspace_scoped import join_in_workspace, select_in_workspace
 from backend.schemas.workspace_graph import (
@@ -60,7 +61,6 @@ from backend.schemas.workspace_graph import (
     WorkspaceGraphScenePayload,
 )
 from backend.services.actor_visible_read import (
-    PUBLISHED_CONTEXT_VERSION_STATUSES,
     agent_page_visible,
     library_item_visible,
 )

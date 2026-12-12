@@ -17,6 +17,7 @@ from backend.models.change import ChangeSet
 from backend.models.context import ContextPage, ContextPageVersion, EdgeProjection
 from backend.models.review import ReviewItem
 from backend.models.workspace import Workspace
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.workspace_scoped import (
     get_in_workspace,
     select_in_workspace,
@@ -24,7 +25,6 @@ from backend.repositories.workspace_scoped import (
 from backend.services.audit_service import AuditService
 from backend.services.body_preparer import BodyInput, BodyPreparer, WriteContext
 from backend.services.context_version_copy import inspect_context_version_references
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.graph_cache import try_lock_edge_projection_workspace
 from backend.services.lint import LintPolicy, LintRegistry
 from backend.services.mcp_write_idempotency import (

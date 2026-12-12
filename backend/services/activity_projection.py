@@ -28,12 +28,12 @@ from backend.schemas.activity import (
 from backend.services.actor_visible_read import (
     context_page_visible,
 )
-from backend.services.context_version_refs import (
+from backend.services.tree_projection import TreeProjectionService
+from backend.services.tree_service import DEFAULT_TREE_MOVE_REASON
+from backend.utils.context_version_refs import (
     CONTEXT_VERSION_REF_PREFIX,
     written_context_version_id,
 )
-from backend.services.tree_projection import TreeProjectionService
-from backend.services.tree_service import DEFAULT_TREE_MOVE_REASON
 
 
 def audit_uuid(value) -> UUID | None:

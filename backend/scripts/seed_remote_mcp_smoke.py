@@ -27,7 +27,6 @@ from backend.models.base import utc_now
 from backend.models.user import User
 from backend.models.workspace import Workspace
 from backend.policy.rbac import grant_workspace_membership, remove_workspace_membership
-from backend.scripts.seed_dev import seed_default_workspace
 from backend.services.api_token_service import ApiTokenService, WorkspaceGrantRequest
 from backend.services.context_draft_workflow import snapshot
 from backend.services.credential_hashing import CredentialHasher
@@ -50,6 +49,7 @@ from backend.services.session_service import (
     normalize_email,
     validate_password,
 )
+from backend.services.workspace_provisioning import seed_default_workspace
 
 DEFAULT_ALICE_EMAIL = "alice@dtxwiki.test"
 DEFAULT_BOB_EMAIL = "bob@dtxwiki.test"

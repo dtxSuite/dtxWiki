@@ -10,10 +10,6 @@ from backend.models.review import ReviewDecision, ReviewItem
 from backend.models.workspace import Workspace
 from backend.services.audit_service import AuditService
 from backend.services.auto_approval import evaluate_context_write
-from backend.services.context_version_refs import (
-    context_version_ref,
-    inline_comment_anchor_ref,
-)
 from backend.services.lint import LintRegistry
 from backend.services.read_errors import ReadNotFoundError
 from backend.services.review_risk_policy import (
@@ -21,6 +17,10 @@ from backend.services.review_risk_policy import (
     review_risk_snapshot,
 )
 from backend.spi.types import AI_PROVENANCES
+from backend.utils.context_version_refs import (
+    context_version_ref,
+    inline_comment_anchor_ref,
+)
 from backend.utils.uuid import parse_uuid_or_none
 
 # Fixed-copy review reasons with their stable I18N-08a codes, so clients can

@@ -304,11 +304,9 @@ def test_backup_then_restore_recovers_db_and_secret(tmp_path, monkeypatch):
             "llm_credential_keyring_file": str(moved_keyring),
         }
     )
-    from backend.cli import prod_setup
-
     ownership_calls = []
     monkeypatch.setattr(
-        prod_setup,
+        backup_service,
         "set_key_ownership",
         lambda path, group, **_kw: ownership_calls.append((path, group)),
     )
@@ -358,8 +356,6 @@ def test_backup_then_restore_recovers_db_and_secret(tmp_path, monkeypatch):
 def test_restore_reapplies_jwt_key_ownership(tmp_path, monkeypatch):
     # #2: restore runs as root, so it must re-grant the service-group read perm
     # on the JWT key (root:dtxwiki 0640) or the systemd service crash-loops.
-    from backend.cli import prod_setup
-
     base = tmp_path / "data"
     base.mkdir()
     db = base / "dtxwiki.sqlite"
@@ -371,7 +367,7 @@ def test_restore_reapplies_jwt_key_ownership(tmp_path, monkeypatch):
 
     calls = []
     monkeypatch.setattr(
-        prod_setup,
+        backup_service,
         "set_key_ownership",
         lambda path, group, **k: calls.append((path, group)),
     )
