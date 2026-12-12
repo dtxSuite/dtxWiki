@@ -931,7 +931,7 @@ def admin_list_context_media_orphans(
         )
     # Uploader labels come off the CONTROL session -- `users` is identity
     # plane, the listing above is workspace plane. Same split as the
-    # workspace-scoped endpoint in backend/api/read.py.
+    # workspace-scoped endpoint in workspace_routes/context_media.py.
     with control_session_factory() as control_session:
         names = resolve_actor_display_names(
             control_session,

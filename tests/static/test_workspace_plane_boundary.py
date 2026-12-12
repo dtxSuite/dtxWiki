@@ -511,123 +511,53 @@ SESSION_FACTORY_DEP_ALLOWLIST: dict[str, str] = {
         "test_split_provider_consent_cleanup_refuses_to_delete_on_an_"
         "unreadable_plane."
     ),
-    "backend/api/read.py": (
-        "Fourteen bare SessionFactoryDep uses, all identity- or control-plane. "
-        "The four that predate TEN-01A: require_workspace_access "
-        "(router-wide dependency; resolve_workspace_for_actor/check_actor_"
-        "can_access/workspace_existence_is_hidden are all Workspace/"
-        "WorkspaceMembership reads), list_workspaces/create_workspace "
-        "(Workspace table), and list_workspace_context_media_orphans's "
-        "control_session_factory (paired with session_factory: "
-        "WorkspaceSessionFactoryDep -- resolves uploader display names off "
-        "`users`, identity-plane, the same split admin.py's twin endpoint "
-        "uses). TEN-01A added six more, one per Settings route, each paired "
-        "with the same WorkspaceSessionFactoryDep: get_settings_policies and "
-        "list_settings_mcp_clients read Workspace (the 404 gate and every "
-        "policy column) plus OAuthClient/OAuthConsent/OAuthRefreshToken (the "
-        "connection-health snapshot that drives the Active facet); "
-        "update_settings_policy and update_settings_policy_batch WRITE "
-        "Workspace and audit_event on it, because every policy value is a "
-        "Workspace column; update_settings_mcp_client and "
-        "delete_settings_mcp_client read only the Workspace 404 gate and the "
-        "refreshed policy cards on it, with the MCPClient write on the "
-        "workspace session. No Settings route writes both planes. The last "
-        "two are get_workspace and get_library_capabilities: both project "
-        "`workspace` columns only (WorkspaceDetail is entirely Workspace "
-        "columns, and library_policy is one of them), and both used to "
-        "resolve that row on WorkspaceSessionFactoryDep -- which served "
-        "library_policy off the WORKSPACE plane on one route while "
-        "get_settings_policies served the same column off CONTROL two routes "
-        "away. Pinned by test_cloud_composition."
-        "test_split_provider_workspace_row_routes_read_the_control_plane. "
-        "PLANE-ACTIVITY-USERS added the last two, list_activity and "
-        "list_context_page_activity, and they are the only two uses here that "
-        "resolve a `users` label: every row of an Activity feed is "
-        "workspace-plane except the display name behind a human actor id, and "
-        "`users` is control-plane. Both routes read the feed on "
-        "WorkspaceSessionFactoryDep with a DeferredIdentityLabels sink "
-        "(backend/repositories/actor_display.py), CLOSE that session, and only then "
-        "open this one to write the human labels in -- the ordering "
-        "backend/api/deps.py's workspace_access requires, not a nested pair of "
-        "sessions. The MCP-client half stays on the workspace session on "
-        "purpose: resolve_mcp_client_actor_details returns MCPClient.name "
-        "plus the owner's ID, never the owner's name, so no single session "
-        "ever reads both planes. Pinned by "
-        "test_activity_feed_resolves_identity_labels_on_the_identity_plane "
-        "below, which runs the feed against a shard with no `users` table at "
-        "all -- and, because that test calls the service directly and would "
-        "stay green if a ROUTE stopped deferring (the PIN-NAMES-THE-WRONG-"
-        "THING trap, avoided deliberately here), the wiring of these two "
-        "routes is pinned separately by test_identity_deferring_routes_still_"
-        "defer. "
-        "FINDING 1, not fixed here and NOT laundered by this entry: "
-        "`session.get(Workspace, ...)` on a workspace session is pervasive "
-        "well beyond Settings -- 35+ service modules, including "
-        "workspace_write.delete_workspace (reached from delete_workspace). "
-        "Those still resolve a control-plane row on "
-        "WorkspaceSessionFactoryDep and are unfixed. "
-        "FINDING 2, MEASURED AND UNFIXED -- read this before claiming the "
-        "Settings routes work under a split: the two Settings WRITE routes "
-        "(update_settings_mcp_client, delete_settings_mcp_client) DO NOT "
-        "FUNCTION against a physically separate shard. Their MCPClient "
-        "mutation is workspace-plane and correct, but the audit row they emit "
-        "on that same writing session goes to audit_event, which is MIXED yet "
-        "carries ForeignKey('workspace.id') (backend/models/audit.py), and a "
-        "shard has no `workspace` table: the INSERT raises "
-        "'no such table: main.workspace'. This is NOT a regression -- before "
-        "the split the same two routes died one statement earlier, on "
-        "acquire_write_intent -- and emitting audit on the writing session is "
-        "what every other write in this codebase does. Moving the audit row "
-        "to the control session would make the routes run at the price of a "
-        "real distributed transaction (the mutation and its audit committing "
-        "to two databases with no shared boundary, so a crash between them "
-        "either loses the audit trail for a completed change or records a "
-        "change that never happened), which is a decision above the lane that "
-        "found it. The READ routes ARE split-clean. All of it is executed and "
-        "pinned by test_cloud_composition."
-        "test_settings_mcp_client_writes_still_fail_on_a_real_shard, which "
-        "fails the day the FK goes away and this text stops being true. "
-        "FINDING 3, MEASURED AND NOT FIXED HERE, and NOT laundered by the "
-        "Activity entry above -- read this before concluding that this file "
-        "now routes every identity label to the control plane. It does not. "
-        "The Activity pair is one route family out of a class of eleven "
-        "identity-plane reads in six modules that each resolve a control-plane "
-        "row on whatever session their caller hands them, and TWO of those "
-        "callers are routes in THIS file: list_recent_review_decisions "
-        "(WorkspaceSessionFactoryDep -> review_service.list_recent_decisions, "
-        "which runs select(User.id, User.display_name) at "
-        "backend/services/review_service.py:904) and list_changes "
-        "(WorkspaceSessionFactoryDep -> domain_read.list_changes -> "
-        "_version_entries -> resolve_actor_display_names at "
-        "backend/services/domain_read.py:2267). The rule this codebase follows "
-        "is uniform -- `users` and `api_tokens` are control-plane -- and these "
-        "are recorded as UNFIXED under that one rule, not as a second rule "
-        "that says the workspace plane owns `users`. Whole verified site list, "
-        "each line read: backend/services/page_service.py:977/2693/2776, "
-        "backend/services/domain_read.py:2267/2372, "
-        "backend/services/review_service.py:904/2280/2317, "
-        "backend/services/agent_page_service.py:174, "
-        "backend/repositories/context_page_repo.py:328, and "
-        "backend/services/mcp_client_service.py:551, which is "
-        "session.get(ApiToken, ...) -- the same shape on a different "
-        "control-plane table. The wrong answer these produce on a physically "
-        "separate shard is NOT 'a different name': on a manifest-pure shard "
-        "there is no `users` table, so the read raises "
-        "'(sqlite3.OperationalError) no such table: users' instead of "
-        "mislabelling -- measured on the Activity read, and the same missing "
-        "table is what every other site in the list queries. "
-        "Only on a shard where someone mirrored an EMPTY `users` does it "
-        'degrade quietly, to "Human editor" for every human actor. Both '
-        "halves of that are measured by "
-        "test_activity_feed_resolves_identity_labels_on_the_identity_plane and "
-        "test_single_session_identity_label_read_dies_on_a_real_shard below. "
-        "The class is pinned as a class by "
-        "test_actor_display_identity_readers_are_recorded, which fails the day "
-        "a module joins or leaves that set -- so this list cannot rot into a "
-        "lie without a test going red. "
-        "Every other session_factory in this file is "
-        "WorkspaceSessionFactoryDep, not SessionFactoryDep, and is not "
-        "matched here."
+    "backend/api/workspace_routes/common.py": (
+        "require_workspace_access resolves workspace identity, existence and "
+        "membership on the control plane before route dependencies run."
+    ),
+    "backend/api/workspace_routes/workspaces.py": (
+        "list_workspaces, create_workspace and get_workspace use control-plane "
+        "Workspace rows. update_favorite checks the control-plane Agent Labs "
+        "policy for Agent targets before writing favorites on the workspace "
+        "plane. Existing workspace-row reads in workspace_write.delete_workspace "
+        "still use the workspace session."
+    ),
+    "backend/api/workspace_routes/settings.py": (
+        "All six routes use the control-plane Workspace row for existence or "
+        "policy. The policy routes write the policy and its audit row there, "
+        "and the MCP list reads OAuth connection health there. MCP update and "
+        "delete write the client and its audit row on the workspace session. "
+        "The audit_event Workspace foreign key still makes these two MCP "
+        "writes fail on a manifest-pure shard, as measured by "
+        "test_cloud_composition.test_settings_mcp_client_writes_still_fail_on_a_real_shard."
+    ),
+    "backend/api/workspace_routes/tree.py": (
+        "All eight tree routes consult the control-plane Workspace row for "
+        "Labs policy. get_tree_node_index_preview also resolves the Workspace "
+        "slug there. Tree data and mutations use the workspace plane."
+    ),
+    "backend/api/workspace_routes/library.py": (
+        "get_library_capabilities projects library_policy from the "
+        "control-plane Workspace row, as does get_settings_policies."
+    ),
+    "backend/api/workspace_routes/context_page_views.py": (
+        "list_context_page_activity closes the workspace session before "
+        "applying DeferredIdentityLabels on the control-plane users table."
+    ),
+    "backend/api/workspace_routes/activity.py": (
+        "list_activity, list_activity_feed and get_activity_read_group use "
+        "DeferredIdentityLabels to resolve users on the control session "
+        "after closing the workspace session. The workspace session resolves "
+        "MCP client labels and IDs."
+    ),
+    "backend/api/workspace_routes/context_media.py": (
+        "list_workspace_context_media_orphans and "
+        "list_workspace_context_media_attachments resolve uploader display "
+        "names on the control-plane users table after listing workspace rows."
+    ),
+    "backend/api/workspace_routes/search.py": (
+        "search checks Agent Labs policy on the control-plane Workspace "
+        "row before search and coverage-gap writes on the workspace plane."
     ),
     "backend/api/users.py": (
         "update_my_default_workspace's session_factory backs set_user_"
@@ -664,7 +594,7 @@ SESSION_FACTORY_DEP_ALLOWLIST: dict[str, str] = {
         "future instances of) now use WorkspaceSessionFactoryDep for the "
         "actual per-workspace reads/writes, with SessionFactoryDep in the "
         "orphans endpoint reserved for the identity-plane uploader-name "
-        "lookup only -- same split as backend/api/read.py's twin endpoint."
+        "lookup only, like workspace_routes/context_media.py."
         " Account deletion policy is identity-plane AppMetadata. Scheduling "
         "account deletion requires declared single_database topology for its "
         "atomic credential and workspace-resource revocation."
@@ -922,8 +852,9 @@ def test_no_single_session_cross_plane_mcp_readers_remain() -> None:
 # ---------------------------------------------------------------------------
 # Recorded in this file because this is where the next person looking at plane
 # separation will look. Whoever physically separates the planes has to deal
-# with this before the split can go live; it is much larger than the two
-# Settings write routes FINDING 2 above describes.
+# with this before the split can go live. The two MCP Settings write routes
+# are documented in the ``backend/api/workspace_routes/settings.py`` entry of
+# ``SESSION_FACTORY_DEP_ALLOWLIST`` above.
 #
 # Method: every DML statement issued while a TestClient request was in flight
 # during a full `backend/tests` run was attributed to a plane with this repo's
@@ -1127,14 +1058,9 @@ def test_workspace_factory_gate_catches_the_documented_pre_fix_shape(
 # ---------------------------------------------------------------------------
 # PLANE-ACTIVITY-USERS: who reads an identity label, and on whose session.
 # ---------------------------------------------------------------------------
-# `users` is control-plane. Every helper in backend/repositories/actor_display.py that
-# touches it therefore needs an identity-plane session, and a module that calls
-# one with the workspace session its caller handed it is reading a table that
-# does not exist on a real shard.
-#
-# This records every importer of the repository and its API-facing service
-# exports. Both fixed and unfixed paths in FINDING 3 stay visible when a
-# consumer changes where it imports the helpers.
+# The census records each actor-label importer and the plane it uses for reads.
+# Calls using a workspace session raise on a shard without `users`.
+# The real-shard tests below exercise both session paths.
 ACTOR_DISPLAY_IDENTITY_READERS: dict[str, str] = {
     "backend/services/actor_display.py": (
         "Re-exports the helpers used by the API boundary. The route picks "
@@ -1155,14 +1081,18 @@ ACTOR_DISPLAY_IDENTITY_READERS: dict[str, str] = {
         "WorkspaceSessionFactoryDep, closes it, and resolves uploader names on "
         "SessionFactoryDep (control)."
     ),
-    "backend/api/read.py": (
-        "FIXED for the routes that use it: "
-        "list_workspace_context_media_orphans (same split as admin.py's twin) "
-        "and, via DeferredIdentityLabels, list_activity / "
-        "list_context_page_activity / list_activity_feed / get_activity_read_group. "
-        "This file's OTHER identity labels are "
-        "resolved inside the service modules below and are NOT fixed -- see "
-        "FINDING 3 in this file's SESSION_FACTORY_DEP_ALLOWLIST entry."
+    "backend/api/workspace_routes/context_media.py": (
+        "FIXED. The orphan and attachment listings resolve uploader display "
+        "names on the control session after workspace reads finish."
+    ),
+    "backend/api/workspace_routes/activity.py": (
+        "FIXED. list_activity, list_activity_feed and get_activity_read_group "
+        "apply DeferredIdentityLabels on the control session after the "
+        "workspace session closes."
+    ),
+    "backend/api/workspace_routes/context_page_views.py": (
+        "FIXED. list_context_page_activity applies DeferredIdentityLabels on "
+        "the control session after the workspace session closes."
     ),
     "backend/services/activity_feed_service.py": (
         "FIXED. The typed feed and group member reader pass DeferredIdentityLabels "
@@ -1201,8 +1131,8 @@ ACTOR_DISPLAY_IDENTITY_READERS: dict[str, str] = {
         "resolve_actor_display_name on the workspace session."
     ),
     "backend/services/domain_read.py": (
-        "UNFIXED. _version_entries(:2267,:2372), reached from read.py's "
-        "list_changes route on WorkspaceSessionFactoryDep."
+        "UNFIXED. _version_entries(:2267,:2372), reached from "
+        "workspace_routes/changesets.py's list_changes on WorkspaceSessionFactoryDep."
     ),
     "backend/services/page_service.py": (
         "UNFIXED. list_versions(:977) and the two autosave paths (:2693,:2776) "
@@ -1212,8 +1142,8 @@ ACTOR_DISPLAY_IDENTITY_READERS: dict[str, str] = {
         "UNFIXED. _decision_payload(:2280) and "
         "_revision_submitted_payloads(:2317); the same module also runs a "
         "hand-written select(User.id, User.display_name) at :904 in "
-        "list_recent_decisions, reached from read.py's "
-        "list_recent_review_decisions route on WorkspaceSessionFactoryDep."
+        "list_recent_decisions, reached from workspace_routes/reviews.py's "
+        "list_recent_review_decisions on WorkspaceSessionFactoryDep."
     ),
 }
 
@@ -1255,9 +1185,8 @@ def test_actor_display_identity_readers_are_recorded() -> None:
         "The set of modules that resolve an identity-plane display name "
         "changed. Each one reads control-plane `users` on whatever session it "
         "is given, so each needs a recorded status (FIXED / UNFIXED) in "
-        "ACTOR_DISPLAY_IDENTITY_READERS -- see FINDING 3 in this file's "
-        "backend/api/read.py allowlist entry. Do not just re-run this "
-        "assertion's expectation; classify the module."
+        "ACTOR_DISPLAY_IDENTITY_READERS. Classify the module by the "
+        "session it uses for identity-plane reads."
     )
 
 
@@ -1518,12 +1447,15 @@ def test_single_session_identity_label_read_dies_on_a_real_shard() -> None:
 # Those need a split provider driving the route, which lives in
 # backend/tests/integration/test_cloud_composition.py, not here.
 IDENTITY_DEFERRING_ROUTES: dict[tuple[str, str], str] = {
-    ("backend/api/read.py", "list_activity"): (
+    ("backend/api/workspace_routes/activity.py", "list_activity"): (
         "PLANE-ACTIVITY-USERS: the workspace Activity feed must hand its human "
         "labels to the control session instead of reading `users` on the "
         "workspace session."
     ),
-    ("backend/api/read.py", "list_context_page_activity"): (
+    (
+        "backend/api/workspace_routes/context_page_views.py",
+        "list_context_page_activity",
+    ): (
         "PLANE-ACTIVITY-USERS: the page-scoped Activity feed is the same read "
         "with a page scope, and had the same defect."
     ),

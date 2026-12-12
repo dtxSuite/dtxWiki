@@ -60,7 +60,7 @@ from backend.services.workspace_write import (
 def _with_purge_scope(actor: ActorContext) -> ActorContext:
     """PURGE_AUTHZ_PLAN S-2: the service now requires this scope on the actor
     for any direct ``purge_contents=True`` call -- the REST route adds it
-    itself after validating a grant (see ``backend/api/read.py``), but a
+    after validating a grant in ``workspace_routes/workspaces.py``. The
     service-level test bypasses the route and must add it explicitly, or add
     nothing and expect ``purge_grant_required`` (see
     ``test_direct_service_call_without_purge_scope_is_rejected`` below).
@@ -525,8 +525,8 @@ def test_purge_leaves_other_workspaces_untouched(fk_session_factory):
 
 def test_direct_service_call_without_purge_scope_is_rejected(fk_session_factory):
     """PURGE_AUTHZ_PLAN T-3b: the REST route validates a purge grant and adds
-    ``workspace-purge`` to the actor it passes in (backend/api/read.py), but
-    that is enforcement at the caller. Giving every other test in this file a
+    ``workspace-purge`` to the actor in ``workspace_routes/workspaces.py``. Giving
+    every other test in this file a
     scoped actor (see ``_with_purge_scope``) only proves the service accepts
     one -- it does not prove the service actually requires it. This is the
     one test that removes the scope and confirms the service itself refuses.

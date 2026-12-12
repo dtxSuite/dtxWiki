@@ -62,8 +62,8 @@ from backend.services.retrieval.protocol import Retriever
 from backend.services.search_query import QueryPlan
 from backend.services.search_result_metadata import enrich_search_result_metadata
 
-# Re-exported for backward-compatible imports (api/read.py imports these names
-# from this module). The canonical definitions live in retrieval.keyword.
+# Re-exported for backward-compatible imports, including the workspace
+# Library routes. The canonical definitions live in retrieval.keyword.
 __all__ = [
     "SearchService",
     "ranked_result_types",

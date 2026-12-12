@@ -11,7 +11,7 @@ from backend.api.deps import (
     WorkspaceViewerAccessDep,
     read_service_error_response,
 )
-from backend.api.read import REST_ERROR_RESPONSES
+from backend.api.rest_responses import REST_ERROR_RESPONSES
 from backend.policy.rbac import rebind_actor_to_workspace_access
 from backend.schemas.link_preview import LinkPreviewRequest, LinkPreviewResponse
 from backend.services.link_preview import preview_link_targets

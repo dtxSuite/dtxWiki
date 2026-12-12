@@ -8,8 +8,8 @@ from uuid import UUID, uuid4
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
-from backend.api import read as read_api
 from backend.api.deps import WorkspaceViewerAccessDep
+from backend.api.workspace_routes.jobs import list_workspace_jobs
 from backend.app.main import create_app
 from backend.app.settings import Settings
 from backend.models.job import Job
@@ -625,7 +625,7 @@ def test_workspace_jobs_are_not_readable_by_a_non_member(page_service):
     # defence held -- and would keep passing if the membership check were
     # deleted. Assert the dependency is on the endpoint as well, so the inner
     # guard cannot be removed silently behind the outer one.
-    signature = inspect.signature(read_api.list_workspace_jobs)
+    signature = inspect.signature(list_workspace_jobs)
     assert any(
         parameter.annotation is WorkspaceViewerAccessDep
         for parameter in signature.parameters.values()

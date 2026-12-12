@@ -134,19 +134,18 @@ def _error_code_literals(tree: ast.AST) -> set[str]:
 
 
 def test_read_api_emits_only_registered_error_codes():
-    """Every error_code literal in backend/api/read.py must be registered.
+    """Workspace routes must use the shared REST error codes.
 
-    shared/error_codes.json is the declared error-code contract; route
-    handlers minting unregistered codes silently widen the wire surface.
-    Literal scan covers error_code= keywords and {"error_code": ...} dicts.
-    The dynamic PermissionError branch in require_workspace_access derives
-    its code from registered policy codes with a literal fallback, so the
-    fallback is asserted explicitly.
+    The scan covers literal error_code keywords and dictionary keys. The
+    common workspace dependency also has a dynamic PermissionError branch
+    with an explicit workspace_access_denied fallback.
     """
-    source = Path("backend/api/read.py").read_text(encoding="utf-8")
-    emitted = _error_code_literals(ast.parse(source))
+    emitted: set[str] = set()
+    for source in Path("backend/api/workspace_routes").rglob("*.py"):
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        emitted.update(_error_code_literals(tree))
 
-    assert emitted, "expected backend/api/read.py to emit error_code literals"
+    assert emitted, "expected workspace routes to emit error_code literals"
     registered = _registered_error_codes()
     assert emitted - registered == set()
     assert "workspace_access_denied" in registered

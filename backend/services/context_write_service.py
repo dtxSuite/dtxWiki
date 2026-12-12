@@ -3009,8 +3009,8 @@ class ContextWriteService:
         # failure during change_set/audit emission rolls back the
         # version_status flip + page pointer updates atomically.
         # SQLite: see write_draft. page_service.publish_draft already holds write
-        # intent, but read.py and review_service reach this entry point directly,
-        # and repeating the statement in one transaction is safe.
+        # intent, and review_service also reaches this entry point directly.
+        # Repeating the statement in one transaction is safe.
         validate_request_inputs(request)
         acquire_write_intent(session)
         self._lock_context_media_usage_intent(session, workspace_id)

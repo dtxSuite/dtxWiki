@@ -185,7 +185,7 @@ class DeferredIdentityLabels:
     name of this user id"; :meth:`apply` performs ONE ``users`` query on an
     identity-plane session and writes the labels in. The class cannot enforce
     where either call happens -- the CALLER is what keeps the two sessions
-    sequential, and ``backend/api/read.py``'s Activity routes do it by closing
+    sequential, and the workspace and page Activity routes do it by closing
     the workspace session before opening the identity one.
 
     The targets are mutable read models (``backend/schemas``), not ORM rows:
