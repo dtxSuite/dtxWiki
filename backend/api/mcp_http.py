@@ -61,11 +61,7 @@ from backend.mcp.scopes import (
     visible_tool_names,
 )
 from backend.policy.allowed_hosts import mcp_transport_allowlists
-from backend.policy.auth import (
-    ActorContext,
-    authenticate_bearer_token,
-    public_base_url_from_request,
-)
+from backend.policy.auth import ActorContext
 from backend.policy.rbac import (
     GrantReplicaMissingError,
     WorkspacePlaneUnavailableError,
@@ -83,6 +79,10 @@ from backend.policy.workspace_resolution import (
     WorkspaceAmbiguityError,
     resolve_and_check,
     resolve_workspace_for_actor,
+)
+from backend.services.auth.request_actor import (
+    authenticate_bearer_token,
+    public_base_url_from_request,
 )
 from backend.services.oauth_service import ALLOWED_OAUTH_SCOPES, MCP_RESOURCE_PATH
 from backend.services.page_service import PageService

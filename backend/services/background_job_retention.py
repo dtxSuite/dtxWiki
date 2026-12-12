@@ -10,12 +10,12 @@ from sqlalchemy.orm import Session
 
 from backend.models.job import Job
 from backend.models.mcp_trace import MCPWriteIdempotency
+from backend.repositories.db_write_intent import acquire_workspace_write_intent
 from backend.repositories.workspace_scoped import (
     delete_in_workspace,
     select_in_workspace,
     select_in_workspace_by_ids,
 )
-from backend.services.db_write_intent import acquire_workspace_write_intent
 from backend.services.periodic_job_keys import PERIODIC_JOB_TYPES, periodic_key_end
 
 COMPLETED_CHECK_RETENTION = timedelta(days=7)

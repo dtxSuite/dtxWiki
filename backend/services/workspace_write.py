@@ -69,14 +69,16 @@ from backend.policy.rbac import (
     normalize_role,
 )
 from backend.repositories.audit_repo import insert_audit_event
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.workspace_repo import get_workspace_by_slug
 from backend.repositories.workspace_scoped import delete_in_workspace
 from backend.schemas.input_policy import validate_request_inputs
 from backend.schemas.read import WorkspaceCreateRequest, WorkspaceSummary
-from backend.scripts.seed_dev import DEFAULT_AGENT_PAGE_SLUG
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.read_errors import ReadNotFoundError, RejectedByPolicyError
-from backend.services.workspace_provisioning import create_owned_workspace
+from backend.services.workspace_provisioning import (
+    DEFAULT_AGENT_PAGE_SLUG,
+    create_owned_workspace,
+)
 from backend.services.workspace_purge import purge_workspace_data
 from backend.services.workspace_read import WorkspaceReadService
 from backend.utils.database_errors import is_single_column_unique_violation

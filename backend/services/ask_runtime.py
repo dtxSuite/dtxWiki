@@ -41,6 +41,7 @@ from backend.models.ask import (
     AskTurn,
 )
 from backend.policy.auth import ActorContext
+from backend.repositories.db_write_intent import acquire_workspace_write_intent
 from backend.repositories.workspace_scoped import get_in_workspace, select_in_workspace
 from backend.schemas.ask import AskQuestion, AskSteerRequest, AskTurnDetail
 from backend.schemas.input_policy import validate_request_inputs
@@ -60,7 +61,6 @@ from backend.services.ask_types import (
     _validate_user_message,
 )
 from backend.services.ask_visibility import ask_evidence_visible, ask_session_visible
-from backend.services.db_write_intent import acquire_workspace_write_intent
 from backend.services.llm_connection_service import LLMConnectionError
 from backend.services.read_errors import ReadNotFoundError, RejectedByPolicyError
 from backend.spi.llm import SteerInput, SteerUpdate

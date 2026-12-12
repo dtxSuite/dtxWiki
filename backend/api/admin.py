@@ -84,6 +84,7 @@ from backend.schemas.workspace_membership import (
 )
 from backend.services import deployment as deployment_service
 from backend.services import update_check_service
+from backend.services.actor_display import resolve_actor_display_names
 from backend.services.admin_audit import AdminAuditCursorError, AdminAuditService
 from backend.services.admin_context_media import (
     AdminAttachmentError,
@@ -133,7 +134,6 @@ from backend.services.workspace_membership_service import (
     WorkspaceMembershipService,
     WorkspaceMembershipValidationError,
 )
-from backend.utils.actor_display import resolve_actor_display_names
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 

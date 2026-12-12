@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from markdown_it import MarkdownIt
 from markdown_it.common.utils import UNESCAPE_ALL_RE, replaceEntityPattern
 
-from backend.context_media.domain.markdown_media import SourceSpan, _rendered_page_body
+from backend.domain.rendered_markdown import SourceSpan, rendered_page_body
 
 
 @dataclass(frozen=True)
@@ -123,7 +123,7 @@ def _unescaped_bang_before(body: str, start: int) -> bool:
 def _link_image_inventory(parser: MarkdownIt, body: str):
     links = Counter()
     images = Counter()
-    rendered, _ = _rendered_page_body(body)
+    rendered, _ = rendered_page_body(body)
     for token in parser.parse(rendered):
         for child in token.children or ():
             if child.type == "link_open":

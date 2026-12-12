@@ -8,7 +8,8 @@ from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from backend.api import metrics
+from backend.api import metrics as metrics_endpoint
+from backend.app import metrics
 from backend.app.main import create_app
 from backend.app.settings import Settings
 
@@ -151,7 +152,7 @@ def test_tls_cert_expiry_gauge_reads_public_endpoint_certificate(monkeypatch):
         .sign(key, hashes.SHA256())
     )
     monkeypatch.setattr(
-        metrics,
+        metrics_endpoint,
         "_read_tls_peer_certificate",
         lambda host, port: certificate.public_bytes(serialization.Encoding.DER),
     )
@@ -177,7 +178,7 @@ def test_tls_cert_expiry_gauge_reads_public_endpoint_certificate(monkeypatch):
 
 def test_tls_cert_expiry_omits_sample_for_http_deployment(monkeypatch):
     monkeypatch.setattr(
-        metrics,
+        metrics_endpoint,
         "_read_tls_peer_certificate",
         lambda *_args: pytest.fail("HTTP deployment must not read a TLS certificate"),
     )
@@ -209,7 +210,7 @@ def test_mcp_tool_label_clamps_unknown_names():
     metrics.inc_mcp_tool_call(tool="made-up-tool-1", status="ok")
     metrics.inc_mcp_tool_call(tool="made-up-tool-2", status="error")
 
-    snapshot = metrics._counter_snapshot()["mcp_tool_calls_total"]
+    snapshot = metrics.counter_snapshot()["mcp_tool_calls_total"]
     tool_labels = {dict(key)["tool"] for key in snapshot}
     assert tool_labels == {"read", "unknown"}
     assert snapshot[(("tool", "unknown"), ("status", "ok"))] == 1
@@ -252,7 +253,7 @@ def test_refresh_refusal_metric_reason_is_closed_set():
         refusal_reason="membership_missing",
     )
 
-    snapshot = metrics._counter_snapshot()["oauth_token_grants_total"]
+    snapshot = metrics.counter_snapshot()["oauth_token_grants_total"]
     assert snapshot[
         (
             ("grant_type", "refresh_token"),

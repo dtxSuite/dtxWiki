@@ -245,11 +245,10 @@ def test_oauth_protocol_surfaces_require_replica_before_lifecycle_first_touch(
 def test_oauth_discovery_lists_cannot_bypass_disabled_nondefault_binding(
     page_service,
 ):
-    """OAuth uses a human default Workspace plus a token-bound Workspace.
+    """Discovery must reject a disabled OAuth client before returning any list.
 
-    Generic prompt descriptors used to return before lifecycle evaluation when
-    those differed, while resource lists returned an apparently successful
-    empty result. Both were valid MCP requests from a disabled credential.
+    The user's only consent is for a workspace other than their default.
+    Even without a selected target, all three lists must check that binding.
     """
 
     with page_service.session_factory.begin() as session:
@@ -332,18 +331,11 @@ def test_oauth_discovery_lists_cannot_bypass_disabled_nondefault_binding(
         actor_id=str(user_id),
         scopes=("mcp:read",),
         user_id=user_id,
-        # D-01: workspace_id mirrors the token's own singular claim -- this
-        # is the shape HTTP OAuth authentication now always produces
-        # (backend/policy/auth.py _authenticate_oauth_token). The prior
-        # "workspace_id = user's unrelated default membership" shape this
-        # test used to construct is exactly the auth.py bug D-01 fixes, and
-        # is no longer reachable: it was accidentally short-circuiting this
-        # test on a token_workspace_denied mismatch BEFORE the call ever
-        # reached evaluate_mcp_client_runtime's disabled-binding check below,
-        # which is the actual mechanism this test exists to guard.
-        workspace_id=token_workspace_id,
-        workspace_role="owner",
-        role="owner",
+        # OAuth authentication supplies token_workspace_ids. Discovery resolves
+        # the target and role for each candidate workspace.
+        workspace_id=None,
+        workspace_role="none",
+        role=None,
         token_kind="oauth_jwt",
         token_id=grant_id,
         client_id=oauth_client_id,

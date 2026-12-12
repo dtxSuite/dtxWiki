@@ -52,10 +52,13 @@ from backend.policy.trust_boundaries import actor_can_read_drafts
 from backend.repositories.context_media_orphans import (
     context_media_orphan_clause,
 )
+from backend.repositories.context_review_disposition import context_closed_reasons
 from backend.repositories.context_visibility import (
+    context_media_version_is_readable,
     explicit_context_version_visible_expression,
     visible_context_page_expression,
 )
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.media_blob_reference import (
     BlobReferenceOwnerKind,
     SqlAlchemyBlobReferenceLedger,
@@ -64,8 +67,6 @@ from backend.repositories.workspace_scoped import (
     select_in_workspace,
     select_in_workspace_by_ids,
 )
-from backend.services.actor_visible_read import context_media_version_is_readable
-from backend.services.db_write_intent import acquire_write_intent
 
 DEFAULT_CONTEXT_LOGICAL_QUOTA_BYTES = 10_000_000_000
 _USAGE_LOCK_STATE_KEY = "_context_media_usage_lock_state"
@@ -717,8 +718,6 @@ class SqlAlchemyContextMediaRepository:
         closed_reasons = {}
         if closed_ids:
             # The same rule History uses to say why a draft ended.
-            from backend.services.context_lifecycle import context_closed_reasons
-
             closed_reasons = context_closed_reasons(
                 self._session,
                 self._session.scalars(

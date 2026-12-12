@@ -15,6 +15,7 @@ from backend.models.ask import (
     AskTurn,
     AskTurnCitation,
 )
+from backend.repositories.db_write_intent import acquire_workspace_write_intent
 from backend.repositories.workspace_scoped import select_in_workspace
 from backend.schemas.ask import (
     AskQuestion,
@@ -32,7 +33,6 @@ from backend.services.ask_types import (
 )
 from backend.services.audit_service import AuditService
 from backend.services.coverage_service import record_coverage_gap, resolve_coverage_gap
-from backend.services.db_write_intent import acquire_workspace_write_intent
 from backend.services.read_errors import ReadNotFoundError, RejectedByPolicyError
 from backend.services.search_service import KEYWORD_LANE_UNAVAILABLE_WARNING
 

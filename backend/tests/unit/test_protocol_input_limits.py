@@ -14,9 +14,9 @@ from starlette.responses import Response
 from backend.api.cookie_budget import set_bounded_cookie
 from backend.api.oauth import _try_bearer_revoker, parse_request_values
 from backend.domain.oauth_input import validate_identifier
-from backend.policy import auth
 from backend.schemas.auth import OAuthConsentSettingsUpdateRequest
 from backend.services import oauth_service
+from backend.services.auth import request_actor as auth
 from backend.services.credential_hashing import CredentialHasher
 from backend.services.oauth_cimd import CIMDFetchError, _parse_metadata
 from backend.services.oauth_service import (

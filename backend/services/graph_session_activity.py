@@ -40,6 +40,7 @@ from backend.models.mcp_chat import (
 from backend.models.mcp_trace import MCPToolCall
 from backend.policy.auth import ActorContext
 from backend.policy.trust_boundaries import _role_allows
+from backend.repositories.actor_display import workspace_plane_actor_display_names
 from backend.repositories.workspace_scoped import (
     select_in_workspace,
     select_projection_in_workspace,
@@ -57,7 +58,6 @@ from backend.services.graph_semantics import (
     session_action_rank,
 )
 from backend.services.graph_service import HYDRATORS
-from backend.utils.actor_display import workspace_plane_actor_display_names
 
 # The most recently active sessions per seed are collected; older ones fold
 # into one group node per seed. This bounds the work of one request, not the

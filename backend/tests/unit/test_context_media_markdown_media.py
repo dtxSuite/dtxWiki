@@ -16,6 +16,7 @@ from backend.context_media.domain.markdown_media import (
     scan_legacy_upload_references,
     source_mapped_local_legacy_upload_references,
 )
+from backend.domain.rendered_markdown import markdown_math_mask
 
 WORKSPACE_ID = UUID("11111111-1111-1111-1111-111111111111")
 DIGEST = "a" * 64
@@ -964,7 +965,7 @@ def test_dollar_heavy_source_context_uses_bounded_parser_calls(monkeypatch) -> N
     monkeypatch.setattr(markdown_media_module.MarkdownIt, "parse", counted_parse)
     markdown = " ".join(f"${value}$" for value in range(400))
 
-    masked = markdown_media_module._math_mask(markdown)
+    masked = markdown_math_mask(markdown)
 
     assert masked.count(1) == sum(len(f"${value}$") for value in range(400))
     assert parse_calls <= 4

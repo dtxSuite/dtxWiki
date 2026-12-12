@@ -15,8 +15,8 @@ from uuid import UUID, uuid4
 from backend.models.base import utc_now
 from backend.models.mcp_trace import MCPToolCall, MCPWriteIdempotency
 from backend.policy.auth import ActorContext
+from backend.repositories.db_write_intent import acquire_workspace_write_intent
 from backend.repositories.workspace_scoped import select_in_workspace
-from backend.services.db_write_intent import acquire_workspace_write_intent
 from backend.services.mcp_chat_service import mcp_session_trace_uuid
 from backend.services.mcp_client_service import resolve_trace_mcp_client
 from backend.services.mcp_trace_capture import persist_mcp_tool_trace

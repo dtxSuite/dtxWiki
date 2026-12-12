@@ -6,8 +6,8 @@ from uuid import UUID
 from backend.context_versions.domain import ContextVersionStorageError
 from backend.models.context import ContextPage, ContextPageVersion
 from backend.models.workspace import Workspace
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.workspace_scoped import select_projection_in_workspace
-from backend.services.db_write_intent import acquire_write_intent
 
 
 class ContextRepositoryMaintenance:

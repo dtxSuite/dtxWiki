@@ -9,7 +9,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
-from backend.schemas.context_drafts import ContextDraftInfo
+from backend.spi.context_drafts import ContextDraftInfo
 
 DEFAULT_REST_ROLE = "owner"
 ActorProvenance = Literal[

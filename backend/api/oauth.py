@@ -21,7 +21,6 @@ from backend.api.auth import (
 )
 from backend.api.cookie_budget import set_bounded_cookie
 from backend.api.deps import SessionFactoryDep
-from backend.api.metrics import inc_oauth_token_grant
 from backend.api.middleware.security_headers import (
     CSP_EXTRA_FORM_ACTION_ORIGINS_STATE_KEY,
     CSP_SCRIPT_NONCE_STATE_KEY,
@@ -33,6 +32,7 @@ from backend.api.oauth_copy import (
     surviving_denials,
 )
 from backend.app.errors import build_rest_error_response
+from backend.app.metrics import inc_oauth_token_grant
 from backend.app.state import get_container_from_app
 from backend.audit.emitter import emit_oauth_event
 from backend.domain.credential_input import (
@@ -43,10 +43,6 @@ from backend.domain.credential_input import (
     authorization_header_is_valid,
 )
 from backend.domain.oauth_input import validate_identifier, validate_scope_input
-from backend.policy.auth import (
-    authenticate_bearer_token,
-    public_base_url_from_request,
-)
 from backend.policy.rbac import list_user_workspaces
 from backend.policy.remote_ip import resolve_remote_ip
 from backend.schemas.auth import (
@@ -57,6 +53,10 @@ from backend.schemas.auth import (
     OAuthConsentSettingsUpdateResponse,
 )
 from backend.schemas.common import RESTErrorBody
+from backend.services.auth.request_actor import (
+    authenticate_bearer_token,
+    public_base_url_from_request,
+)
 from backend.services.oauth_service import (
     MCP_RESOURCE_PATH,
     OAUTH_CSRF_COOKIE_MAX_AGE,

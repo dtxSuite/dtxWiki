@@ -8,18 +8,43 @@ decision per link.
 from __future__ import annotations
 
 import re
-import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from types import SimpleNamespace
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from markdown_it.token import Token
 from sqlalchemy.orm import Session
 
-from backend.context_media.domain.markdown_media import SourceSpan
+from backend.domain.context_locators import (
+    MCP_PAGE_INPUT_PATTERN as MCP_PAGE_INPUT_PATTERN,
+)
+from backend.domain.context_locators import (
+    WIKILINK_PATTERN,
+    parse_workspace_navigation_reference,
+)
+from backend.domain.context_locators import (
+    Locator as Locator,
+)
+from backend.domain.context_locators import (
+    classify as classify,
+)
+from backend.domain.context_locators import (
+    format_stable_url as format_stable_url,
+)
+from backend.domain.context_locators import (
+    is_app_link as is_app_link,
+)
+from backend.domain.context_locators import (
+    normalize_wikilink_target as normalize_wikilink_target,
+)
+from backend.domain.context_locators import (
+    parse_page_input as parse_page_input,
+)
+from backend.domain.index_refs import parse_index_ref
+from backend.domain.rendered_markdown import SourceSpan
 from backend.models.context import (
     ContextPage,
     ContextPageVersion,
@@ -30,19 +55,7 @@ from backend.repositories.page_links import (
     active_page_link_condition as active_page_link_condition,
 )
 from backend.repositories.workspace_scoped import join_in_workspace, select_in_workspace
-from backend.services.browser_routes import (
-    is_app_link_path,
-    match_browser_route,
-    match_context_reference,
-    safe_browser_query,
-)
 from backend.services.context_visibility import visible_context_version_id
-from backend.services.index_refs import (
-    PAGE_INPUT_REF_GUIDANCE,
-    IndexRefInputError,
-    looks_like_index_ref,
-    parse_index_ref,
-)
 from backend.utils.markdown_link_rewrite import (
     LinkRewrite,
     LinkSource,
@@ -54,17 +67,6 @@ from backend.utils.markdown_link_rewrite import (
 )
 from backend.utils.request_markdown_memo import memoize_markdown_analysis
 
-_UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-MCP_PAGE_INPUT_PATTERN = rf"^(?:{_UUID}|/p/{_UUID}(?:/{_UUID})?(?:#[^\s]*)?)$"
-_WIKI = re.compile(r"\[\[([^\]\n|]+)(?:\|([^\]\n]+))?\]\]")
-
-
-def format_stable_url(
-    workspace_id: UUID | str, page_id: UUID | str, fragment: str | None = None
-) -> str:
-    href = f"/p/{workspace_id}/{page_id}"
-    return href + (f"#{fragment.lstrip('#')}" if fragment else "")
-
 
 def link_markdown(
     workspace_id: UUID | str,
@@ -74,46 +76,6 @@ def link_markdown(
 ) -> str:
     href = format_stable_url(workspace_id, page_id, fragment)
     return f"[{escape_link_label(title)}]({href})"
-
-
-@dataclass(frozen=True)
-class Locator:
-    kind: str
-    workspace_id: UUID | None = None
-    page_id: UUID | None = None
-    node_id: UUID | None = None
-    slug: str | None = None
-    fragment: str | None = None
-    href: str = ""
-    absolute: bool = False
-    edit: bool = False
-
-    @property
-    def key(self) -> str:
-        if self.page_id is not None:
-            return f"page_id:{self.page_id}"
-        if self.node_id is not None:
-            return f"nav_target:{self.node_id}"
-        return f"{self.kind}:{self.slug or self.href}"
-
-
-def _uuid(value: str) -> UUID | None:
-    return UUID(value) if re.fullmatch(_UUID, value) else None
-
-
-def _slug(value: str) -> str:
-    return unicodedata.normalize("NFKC", value).strip()
-
-
-def normalize_wikilink_target(value: str | None) -> str:
-    normalized = unicodedata.normalize("NFKC", (value or "").strip()).lower()
-    return re.sub(r"[\W_]+", "-", normalized).strip("-")[:80]
-
-
-def normalize_heading(value: str) -> str:
-    return re.sub(r"-+", "-", re.sub(r"[^a-z0-9-]+", "-", value.strip().lower())).strip(
-        "-"
-    )[:80]
 
 
 def configured_self_origins(settings=None) -> frozenset[str]:
@@ -131,164 +93,6 @@ def configured_self_origins(settings=None) -> frozenset[str]:
         if host and host != "*":
             values.add(host)
     return frozenset(values)
-
-
-def _self_origin(parts, self_origins) -> bool:
-    try:
-        port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
-        for value in self_origins:
-            expected = urlsplit(value if "://" in value else "https://" + value)
-            if parts.hostname != expected.hostname:
-                continue
-            if "://" not in value:
-                if expected.port is None or port == expected.port:
-                    return True
-            elif parts.scheme.lower() == expected.scheme.lower() and port == (
-                expected.port or (443 if expected.scheme == "https" else 80)
-            ):
-                return True
-    except ValueError:
-        return False
-    return False
-
-
-def classify(href: str, self_origins=()) -> Locator:
-    wiki = _WIKI.fullmatch(href) if isinstance(href, str) else None
-    if wiki:
-        target, _, fragment = wiki[1].partition("#")
-        return Locator(
-            "wikilink" if target.strip() else "local",
-            slug=normalize_wikilink_target(target),
-            fragment=normalize_heading(fragment) or None,
-            href=href,
-        )
-    if (
-        not isinstance(href, str)
-        or not href
-        or href != href.strip()
-        or re.search(r"[\x00-\x20\\]", href)
-        or href.startswith("//")
-    ):
-        return Locator("unknown", href=href if isinstance(href, str) else "")
-    if (page_id := _uuid(href)) is not None:
-        return Locator("page_id", page_id=page_id, href=href)
-    try:
-        parts = urlsplit(href)
-        if parts.username is not None or parts.password is not None:
-            return Locator("unknown", href=href)
-        absolute = parts.scheme.lower() in {"http", "https"}
-        if absolute and not _self_origin(parts, self_origins):
-            return Locator("external", href=href)
-        if parts.scheme and not absolute and parts.scheme != "dtxwiki":
-            return Locator(
-                "media"
-                if parts.scheme in {"asset", "context-media", "dtx-media"}
-                else "external",
-                href=href,
-            )
-        path = parts.path
-        if re.search(r"%(?:2f|5c|2e|25|00)", path, re.I) or re.search(
-            r"%(?![0-9a-fA-F]{2})", path
-        ):
-            return Locator("unknown", href=href)
-        decoded = unquote(path, errors="strict")
-        if any(part in {".", ".."} for part in decoded.split("/")):
-            return Locator("unknown", href=href)
-        base = dict(href=href, fragment=parts.fragment or None, absolute=absolute)
-        if href.startswith("#"):
-            return Locator("local", **base)
-        if re.fullmatch(r"/w/[^/]+/pages/[^/]+", decoded):
-            return Locator("public_reader", **base)
-        if decoded.startswith(("/api/", "/uploads/")):
-            return Locator("media", **base)
-        if parts.scheme == "dtxwiki":
-            # Context resource URIs have no query contract. Preserve the
-            # authored URI for diagnosis instead of resolving by slug and
-            # silently dropping an unsupported query during canonicalization.
-            if "?" in href.split("#", 1)[0]:
-                return Locator("unknown", **base)
-            match = re.fullmatch(rf"/({_UUID})/context/pages/([^/]+)", decoded)
-            if parts.netloc == "workspaces" and match:
-                return Locator(
-                    "resource_uri",
-                    workspace_id=UUID(match[1]),
-                    slug=_slug(match[2]),
-                    **base,
-                )
-            return Locator("unknown", **base)
-        browser_route = match_browser_route(path)
-        document_route = match_context_reference(path)
-        if (
-            parts.query
-            and decoded != "/context"
-            and (
-                decoded.startswith(("/p/", "/context/", "/workspaces/", "/pages/"))
-                or browser_route is not None
-            )
-        ):
-            if not (
-                document_route is not None and safe_browser_query(parts.query, path)
-            ):
-                return Locator("unknown", **base)
-        if document_route is not None:
-            workspace_id = document_route.params.get("workspaceId")
-            return Locator(
-                document_route.route.locator_kind,
-                workspace_id=UUID(workspace_id) if workspace_id else None,
-                page_id=UUID(document_route.params["pageId"]),
-                edit=document_route.route.edit,
-                **base,
-            )
-        if decoded == "/context":
-            query = parse_qs(parts.query)
-            values = query.get("target", [])
-            if len(values) == 1 and (node_id := _uuid(values[0])) is not None:
-                return Locator("nav_target", node_id=node_id, **base)
-        return Locator(
-            "unknown" if absolute or is_app_link(href, self_origins) else "external",
-            **base,
-        )
-    except (ValueError, UnicodeError):
-        return Locator("unknown", href=href)
-
-
-def is_app_link(href: str, self_origins=()) -> bool:
-    """Recognize unsupported app destinations without resolving a target."""
-    href = re.sub(r"^[\x00-\x20]+", "", href)
-    href = href.replace("\r", "").replace("\n", "").replace("\t", "")
-    if href.startswith("//"):
-        return False
-    try:
-        parts = urlsplit(href)
-        if parts.scheme.lower() not in {"", "http", "https"}:
-            return False
-        if parts.netloc and (
-            parts.scheme.lower() not in {"http", "https"}
-            or not _self_origin(parts, self_origins)
-        ):
-            return False
-        path = unquote(parts.path, errors="strict")
-    except (ValueError, UnicodeError):
-        return False
-    return is_app_link_path(path)
-
-
-def parse_page_input(value: str | UUID) -> Locator:
-    if looks_like_index_ref(value):
-        raise IndexRefInputError(PAGE_INPUT_REF_GUIDANCE)
-    locator = classify(str(value))
-    if locator.kind not in {"page_id", "stable_full", "stable_short"}:
-        raise ValueError("Expected a Context page UUID or permanent page URL")
-    # Browser navigation accepts case and trailing-slash variants. Page inputs
-    # retain their existing exact identity syntax through the same path grammar.
-    if locator.kind != "page_id":
-        parts = urlsplit(str(value))
-        if (
-            parts.query
-            or match_context_reference(parts.path, identity_input=True) is None
-        ):
-            raise ValueError("Expected a Context page UUID or permanent page URL")
-    return locator
 
 
 class PageLocatorNotFound(ValueError):
@@ -551,10 +355,6 @@ class LinkResolutionBatch:
             self.versions.update((version.id, version) for version in versions)
 
     def _prefetch_navigation(self, locators: list[Locator], ctx: LinkContext) -> None:
-        from backend.services.context_link_targets import (
-            _parse_workspace_navigation_reference,
-        )
-
         ids: dict[str, set[UUID]] = {}
         index_folder_ids: set[UUID] = set()
         for locator in locators:
@@ -566,7 +366,7 @@ class LinkResolutionBatch:
                 continue
             if locator.kind != "unknown":
                 continue
-            reference = _parse_workspace_navigation_reference(
+            reference = parse_workspace_navigation_reference(
                 locator.href, self_origins=ctx.self_origins
             )
             if reference is None:
@@ -985,34 +785,36 @@ def _extract_links(
     from hashlib import sha256
 
     from backend.context_media.domain.markdown_media import (
-        _GFM_AUTOLINK_LITERAL,
-        _code_mask,
-        _gfm_literal_source_spans_visible,
-        _gfm_literal_url_candidates,
-        _is_escaped,
-        _line_offsets,
-        _math_mask,
         _parse_bracket,
         _parse_definition_line,
         _parse_image_use,
         _parse_inline_image_destination,
         _parse_link_reference,
-        _rendered_page_body,
+    )
+    from backend.domain.rendered_markdown import (
+        GFM_AUTOLINK_LITERAL,
+        gfm_literal_source_spans_visible,
+        gfm_literal_url_candidates,
+        is_markdown_escaped,
+        markdown_code_mask,
+        markdown_line_offsets,
+        markdown_math_mask,
+        rendered_page_body,
     )
 
-    rendered, offset = _rendered_page_body(body)
+    rendered, offset = rendered_page_body(body)
     # These helpers share the CommonMark/HTML/table profile on the same source.
     # Marker and destination probes below still parse their own changed source.
     tokens = _markdown_parser().parse(rendered)
-    code_mask = _code_mask(rendered, tokens=tokens)
-    math_mask = _math_mask(rendered, tokens=tokens, code_mask=code_mask)
+    code_mask = markdown_code_mask(rendered, tokens=tokens)
+    math_mask = markdown_math_mask(rendered, tokens=tokens, code_mask=code_mask)
     masked = bytearray(math_mask)
     # Citation addresses are owned by the citation parser, including malformed
     # historical tokens. Rewriting an inner autolink would corrupt the marker.
     from backend.services.citation_parser import citation_token_spans
 
     citation_spans = citation_token_spans(rendered)
-    line_offsets = _line_offsets(rendered)
+    line_offsets = markdown_line_offsets(rendered)
     for token in tokens:
         if token.type == "html_block" and token.map:
             start, end = line_offsets[token.map[0]], line_offsets[token.map[1]]
@@ -1083,7 +885,7 @@ def _extract_links(
     reference_uses = []
     original_text = _plain_text_nodes(rendered, tokens=tokens)
     eligible_wikis = {
-        match[0] for node in original_text for match in _WIKI.finditer(node)
+        match[0] for node in original_text for match in WIKILINK_PATTERN.finditer(node)
     }
     wiki_candidates = []
     salt = sha256(body.encode()).hexdigest()[:16]
@@ -1098,7 +900,7 @@ def _extract_links(
         if definition_end is not None:
             cursor = definition_end
             continue
-        if masked[cursor] or _is_escaped(rendered, cursor):
+        if masked[cursor] or is_markdown_escaped(rendered, cursor):
             cursor += 1
             continue
         while (
@@ -1119,7 +921,7 @@ def _extract_links(
                     uses[image.reference_label] += 1
                 cursor = image.syntax_end
                 continue
-        wiki = _WIKI.match(rendered, cursor)
+        wiki = WIKILINK_PATTERN.match(rendered, cursor)
         if wiki:
             raw = wiki[0]
             # Replacing [[tar*get*]] with a probe FIRST would incorrectly turn
@@ -1227,7 +1029,7 @@ def _extract_links(
 
     literals = []
     citation_index = 0
-    for match in _GFM_AUTOLINK_LITERAL.finditer(rendered):
+    for match in GFM_AUTOLINK_LITERAL.finditer(rendered):
         while (
             citation_index < len(citation_spans)
             and citation_spans[citation_index][1] <= match.start()
@@ -1241,12 +1043,12 @@ def _extract_links(
         if any(masked[match.start() : match.end()]):
             continue
         # The last candidate has GFM punctuation/entity trimming applied.
-        href = _gfm_literal_url_candidates(match[0])[-1]
+        href = gfm_literal_url_candidates(match[0])[-1]
         end = match.start() + len(href)
         if any(match.start() < stop and end > start for start, stop, *_ in candidates):
             continue
         literals.append((match.start(), end, href))
-    visible_literals = _gfm_literal_source_spans_visible(
+    visible_literals = gfm_literal_source_spans_visible(
         rendered,
         tuple((start, end) for start, end, _ in literals),
         tokens=tokens,
@@ -1517,11 +1319,7 @@ def _workspace_route(
     Another workspace's route is kept as written; that workspace decides when
     it is followed. Other product routes keep the Context resolver's result.
     """
-    from backend.services.context_link_targets import (
-        _parse_workspace_navigation_reference,
-    )
-
-    reference = _parse_workspace_navigation_reference(
+    reference = parse_workspace_navigation_reference(
         href, self_origins=ctx.self_origins
     )
     if reference is None:

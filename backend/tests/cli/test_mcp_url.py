@@ -1,6 +1,6 @@
 import pytest
 
-from backend.cli.mcp_url import normalize_mcp_endpoint_url
+from backend.utils.mcp_url import normalize_mcp_endpoint_url
 
 
 @pytest.mark.parametrize(

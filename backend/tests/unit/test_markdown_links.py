@@ -6,7 +6,7 @@ from time import perf_counter
 
 import pytest
 
-from backend.context_media.domain.rendered_markdown import (
+from backend.domain.rendered_markdown import (
     RENDERED_MARKDOWN,
     RenderedMarkdownAnalysis,
 )

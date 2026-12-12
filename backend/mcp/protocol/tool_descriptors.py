@@ -11,9 +11,9 @@ from mcp.types import Tool, ToolAnnotations
 from backend.mcp.protocol.instructions import CONTEXT_LINKING_INSTRUCTION
 from backend.mcp.protocol.output_validation import WIRE_ENVELOPE_FIELDS
 from backend.mcp.protocol.schema_projection import host_compatible_schema
+from backend.mcp.protocol.tool_schemas import build_mcp_schemas
 from backend.mcp.scopes import TOOL_REQUIRED_ROLES
 from backend.schemas.common import MCP_SCHEMA_VERSION, MCP_TOOL_CONTRACT_REVISION
-from backend.scripts.export_mcp_schemas import build_mcp_schemas
 from backend.spi.tool_presentation import (
     KOREAN_TOOL_TITLES,
     MCP_CONTEXT_LINK_GUIDANCE,

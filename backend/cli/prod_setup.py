@@ -29,6 +29,17 @@ from sqlalchemy.exc import ArgumentError
 from backend.app.settings import APP_MODES, Settings, default_signup_enabled
 from backend.cli.integrations._common import atomic_write_text, backup_once
 from backend.services.deployment import env_to_field, is_service_env_key, valid_env_keys
+from backend.utils.env_file import (
+    parse_env_key,
+)
+from backend.utils.env_file import (
+    read_env_file as read_env_file,
+)
+from backend.utils.env_file import (
+    read_env_file_from_text as read_env_file_from_text,
+)
+from backend.utils.file_ownership import set_key_ownership as set_key_ownership
+from backend.utils.file_ownership import set_root_group_readable
 
 DEFAULT_ENV_FILE = Path("/etc/dtxwiki/dtxwiki.env")
 DEFAULT_JWT_KEY = Path("/etc/dtxwiki/jwt.pem")
@@ -46,9 +57,6 @@ WORKER_UNIT = "dtxwiki-worker.service"
 # The backend unit's listen address. Loopback unless a TLS proxy or load
 # balancer on ANOTHER machine has to reach the app (`--bind-host`).
 DEFAULT_BIND_HOST = "127.0.0.1"
-# The env file holds the session secret. root writes it; the service group may
-# read it, so `sudo -u dtxwiki ... source /etc/dtxwiki/dtxwiki.env` works.
-ENV_FILE_MODE = 0o640
 # Caddy runs as its own user and must read the Caddyfile (it holds no secret).
 CADDYFILE_MODE = 0o644
 UNIT_FILE_MODE = 0o644
@@ -67,55 +75,6 @@ DEFAULT_CADDY_ROOT_CA = Path(
 # --------------------------------------------------------------------------- #
 # dotenv read / write (source of truth = the env file)
 # --------------------------------------------------------------------------- #
-def _parse_key(line: str) -> str:
-    """Extract the KEY from a stripped ``KEY=VALUE`` line, tolerating ``export``.
-
-    Some hand-edited env files prefix assignments with ``export``; without this
-    the key would parse as ``"export DTXWIKI_X"`` and never match a real setting.
-    """
-
-    head = line.split("=", 1)[0].strip()
-    if head.startswith("export ") or head.startswith("export\t"):
-        head = head[len("export ") :].strip()
-    return head
-
-
-def _strip_quotes(value: str) -> str:
-    """Drop one pair of surrounding quotes, mirroring systemd ``EnvironmentFile``.
-
-    A hand-edited ``KEY="value"`` works for the running service (systemd strips
-    the quotes), so it must parse to the same value here — otherwise update/
-    rollback/config would operate on a quoted string the service never sees
-    (e.g. a DATABASE_URL that ``make_url`` rejects, silently skipping the
-    pre-update DB backup).
-    """
-
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
-        return value[1:-1]
-    return value
-
-
-def read_env_file_from_text(text: str) -> dict[str, str]:
-    """Parse ``KEY=VALUE`` lines into a dict; comments/blank lines ignored."""
-
-    values: dict[str, str] = {}
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        _, value = line.split("=", 1)
-        values[_parse_key(line)] = _strip_quotes(value.strip())
-    return values
-
-
-def read_env_file(path: Path) -> dict[str, str]:
-    """Parse an env file into a dict; comments/blank lines ignored."""
-
-    if not path.exists():
-        return {}
-    return read_env_file_from_text(path.read_text(encoding="utf-8"))
-
-
 def get_env_value(path: Path, key: str) -> str | None:
     return read_env_file(path).get(key)
 
@@ -162,7 +121,7 @@ def set_env_values(path: Path, updates: dict[str, str]) -> None:
     for line in existing_lines:
         stripped = line.strip()
         if stripped and not stripped.startswith("#") and "=" in stripped:
-            key = _parse_key(stripped)
+            key = parse_env_key(stripped)
             if key in remaining:
                 out.append(f"{key}={remaining.pop(key)}")
                 updated_keys.add(key)
@@ -740,37 +699,6 @@ def generate_jwt_key(path: Path, *, key_size: int = 2048, force: bool = False) -
     return True
 
 
-def set_key_ownership(
-    path: Path,
-    service_group: str | int,
-    *,
-    echo: Callable[[str], None] = lambda _msg: None,
-    geteuid: Callable[[], int] | None = None,
-    chown: Callable[..., None] | None = None,
-    chmod: Callable[[Path, int], None] | None = None,
-) -> bool:
-    """Make a root-generated JWT key readable by the systemd service account.
-
-    The service runs as ``User=dtxwiki`` / ``Group=<service_group>`` but a key
-    written by root defaults to ``root:root 0600`` — unreadable by the service,
-    which then fails the production JWT-key startup guard. When running as root
-    on POSIX, set the key to ``root:<service_group> 0640`` (group-readable).
-    Returns ``True`` if ownership was applied. No-op (returns ``False``) when not
-    root, so manual/local installs keep their own perms. Callables are injectable
-    for testing.
-    """
-
-    return _set_root_group_readable(
-        path,
-        service_group,
-        label="key",
-        echo=echo,
-        geteuid=geteuid,
-        chown=chown,
-        chmod=chmod,
-    )
-
-
 def set_env_file_ownership(
     path: Path,
     service_group: str,
@@ -791,7 +719,7 @@ def set_env_file_ownership(
     :func:`set_key_ownership`.
     """
 
-    return _set_root_group_readable(
+    return set_root_group_readable(
         path,
         service_group,
         label="env file",
@@ -800,39 +728,6 @@ def set_env_file_ownership(
         chown=chown,
         chmod=chmod,
     )
-
-
-def _set_root_group_readable(
-    path: Path,
-    service_group: str | int,
-    *,
-    label: str,
-    echo: Callable[[str], None],
-    geteuid: Callable[[], int] | None,
-    chown: Callable[..., None] | None,
-    chmod: Callable[[Path, int], None] | None,
-) -> bool:
-    geteuid = geteuid or getattr(os, "geteuid", lambda: -1)
-    chown = chown or shutil.chown
-    chmod = chmod or os.chmod
-
-    if geteuid() != 0:
-        echo(
-            f"    not root: leaving {path} ownership unchanged "
-            f"(the '{service_group}' service account must be able to read it)"
-        )
-        return False
-    try:
-        chown(path, user="root", group=service_group)
-        chmod(path, ENV_FILE_MODE)
-    except (LookupError, PermissionError, OSError) as exc:
-        echo(
-            f"    WARN: could not set {path} to root:{service_group} 0640 ({exc}); "
-            f"ensure the service account can read the {label}"
-        )
-        return False
-    echo(f"    {label} permissions: root:{service_group} 0640")
-    return True
 
 
 _SQLITE_SIDECARS = ("-wal", "-shm", "-journal")

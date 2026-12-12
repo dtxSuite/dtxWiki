@@ -36,7 +36,18 @@ from backend.policy.trust_boundaries import (
     actor_can_read_drafts,
     actor_can_read_sensitive_agent_pages,
 )
+from backend.repositories.actor_display import (
+    resolve_actor_display_name,
+    resolve_actor_display_names,
+)
+from backend.repositories.context_review_disposition import (
+    context_closed_reasons,
+    context_version_review_disposition,
+    context_version_review_metadata,
+    shown_context_draft_review,
+)
 from backend.repositories.context_visibility import (
+    PUBLISHED_CONTEXT_VERSION_STATUSES,
     latest_saved_context_draft_version_expression,
     latest_saved_context_draft_version_id,
 )
@@ -69,7 +80,6 @@ from backend.schemas.read import (
     VersionInfo,
 )
 from backend.services.actor_visible_read import (
-    PUBLISHED_CONTEXT_VERSION_STATUSES,
     VISIBLE_AGENT_SENSITIVITIES,
     actor_can_read_agent_page,
     actor_can_read_audit_records,
@@ -92,7 +102,6 @@ from backend.services.context_drafts import project_context_draft, project_open_
 from backend.services.context_lifecycle import (
     combined_context_draft_target_id,
     combined_context_draft_targets,
-    context_closed_reasons,
     project_context_version,
 )
 from backend.services.context_link_targets import (
@@ -101,11 +110,6 @@ from backend.services.context_link_targets import (
     page_link_target_condition,
 )
 from backend.services.context_links import format_stable_url
-from backend.services.context_review_disposition import (
-    context_version_review_disposition,
-    context_version_review_metadata,
-    shown_context_draft_review,
-)
 from backend.services.context_visibility import (
     visible_context_version_expression,
     visible_context_version_id,
@@ -146,10 +150,6 @@ from backend.services.workspace_urls import (
     context_page_url,
     library_artifact_url,
     library_item_url,
-)
-from backend.utils.actor_display import (
-    resolve_actor_display_name,
-    resolve_actor_display_names,
 )
 from backend.utils.request_markdown_memo import with_request_markdown_memo
 

@@ -44,6 +44,7 @@ from backend.repositories.context_page_repo import (
     get_page_by_slug_for_update,
     insert_version,
 )
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.workspace_scoped import (
     get_in_workspace,
     join_in_workspace,
@@ -125,12 +126,10 @@ from backend.services.context_push import (
 from backend.services.context_reconciliation_reminder import (
     enqueue_reconciliation_reminder,
 )
-from backend.services.context_version_refs import context_version_ref
 from backend.services.context_visibility import (
     editable_head_context_version_expression,
     editable_head_context_version_id,
 )
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.document_reference_merge import (
     AuthoredReferenceMerge,
     merge_authored_document_references,
@@ -191,6 +190,7 @@ from backend.utils.block_identity import (
 from backend.utils.block_map import compute_blocks
 from backend.utils.content_hash import canonicalize_markdown, same_authored_markdown
 from backend.utils.content_hash import content_hash as calculate_content_hash
+from backend.utils.context_version_refs import context_version_ref
 from backend.utils.markdown_outline import parse_outline
 from backend.utils.markdown_parser import parse_markdown
 from backend.utils.page_frontmatter import validate_page_markdown_input

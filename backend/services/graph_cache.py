@@ -7,7 +7,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from backend.models.workspace import Workspace
-from backend.services.db_write_intent import acquire_write_intent
+from backend.repositories.db_write_intent import acquire_write_intent
 
 
 def _projection_lock_key(workspace_id: UUID) -> int:

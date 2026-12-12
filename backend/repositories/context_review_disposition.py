@@ -5,11 +5,17 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from backend.domain.context_close_reasons import (
+    CLOSE_REASON_COMBINED,
+    CLOSE_REASON_MERGED,
+    CLOSE_REASON_REJECTED,
+    CLOSE_REASON_WITHDRAWN,
+)
 from backend.models.change import ChangeOperation, ChangeSet
 from backend.models.context import ContextPageVersion
 from backend.models.review import ReviewItem
 from backend.repositories.workspace_scoped import join_in_workspace, select_in_workspace
-from backend.services.context_version_refs import context_version_ref
+from backend.utils.context_version_refs import context_version_ref
 
 ContextReviewDisposition = Literal["rejected", "pending", "approved", "none"]
 OPEN_CONTEXT_REVIEW_STATUSES = frozenset({"pending", "changes_requested"})
@@ -222,3 +228,61 @@ def context_version_review_disposition(
     return context_version_review_dispositions(
         session, (version,), workspace_id=workspace_id
     )[version.id]
+
+
+_CLOSED_REASON_BY_RECORD = {
+    CLOSE_REASON_WITHDRAWN: "discarded",
+    CLOSE_REASON_MERGED: "merged",
+    CLOSE_REASON_REJECTED: "rejected",
+    CLOSE_REASON_COMBINED: "combined",
+}
+
+
+def context_closed_reasons(session, versions, *, dispositions=None):
+    """Why each closed draft among ``versions`` ended, as recorded when it ended.
+
+    The close operation records it: discarded (withdrawn), merged (included in
+    a published merge) or rejected (its review was rejected). A version closed
+    without such a record -- converted history, or a draft frozen when an
+    approval was undone -- counts as rejected only if its review was rejected;
+    otherwise no reason is claimed. Later merges of a closed commit into
+    other drafts do not change how it ended.
+    """
+    closed = [version for version in versions if version.version_status == "closed"]
+    if not closed:
+        return {}
+    recorded = {}
+    for workspace_id in {version.workspace_id for version in closed}:
+        refs = {
+            context_version_ref(version.id): version.id
+            for version in closed
+            if version.workspace_id == workspace_id
+        }
+        keys = list(refs)
+        for start in range(0, len(keys), 400):
+            rows = session.execute(
+                select_in_workspace(
+                    ChangeOperation,
+                    workspace_id=workspace_id,
+                    conditions=(
+                        ChangeOperation.operation == "close",
+                        ChangeOperation.diff_ref.in_(keys[start : start + 400]),
+                    ),
+                )
+                .with_only_columns(
+                    ChangeOperation.diff_ref, ChangeOperation.diff_summary
+                )
+                .order_by(ChangeOperation.created_at, ChangeOperation.id)
+            )
+            for diff_ref, summary in rows:
+                reason = _CLOSED_REASON_BY_RECORD.get(summary)
+                if reason is not None:
+                    recorded[refs[diff_ref]] = reason
+    unrecorded = [version for version in closed if version.id not in recorded]
+    if unrecorded:
+        if dispositions is None:
+            dispositions = context_version_review_dispositions(session, unrecorded)
+        for version in unrecorded:
+            if dispositions.get(version.id) == "rejected":
+                recorded[version.id] = "rejected"
+    return recorded

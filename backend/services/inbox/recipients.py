@@ -14,8 +14,8 @@ from sqlalchemy.orm import Session
 
 from backend.models.base import utc_now
 from backend.models.inbox import WorkspaceInboxRecipient
+from backend.repositories.db_write_intent import acquire_workspace_write_intent
 from backend.repositories.workspace_scoped import select_in_workspace
-from backend.services.db_write_intent import acquire_workspace_write_intent
 
 
 def _locked_recipients(

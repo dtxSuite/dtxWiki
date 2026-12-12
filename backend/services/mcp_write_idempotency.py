@@ -13,11 +13,11 @@ from sqlalchemy.orm import Session
 
 from backend.models.base import utc_now
 from backend.models.mcp_trace import MCPWriteIdempotency
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.schemas.context_drafts import ContextDraftInfo
 from backend.schemas.context_write import ReferenceCommandResult
 from backend.schemas.edit_receipt import EditReceipt
 from backend.schemas.page import PagePayload
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.read_errors import (
     IdempotencyKeyConflictError,
     OperationOutcomeUnknownError,

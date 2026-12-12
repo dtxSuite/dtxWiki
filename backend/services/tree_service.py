@@ -17,6 +17,7 @@ from backend.models.base import utc_now
 from backend.models.change import ChangeOperation, ChangeSet
 from backend.models.tree import TreePolicy, WorkspaceTreeNode
 from backend.models.workspace import Workspace, default_actor_id
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.workspace_scoped import get_in_workspace, select_in_workspace
 from backend.schemas.input_policy import validate_request_inputs
 from backend.schemas.read import TreeNodePayload
@@ -31,8 +32,6 @@ from backend.services.audit_service import AuditService
 from backend.services.context_media_legacy_cutover import (
     require_no_visible_legacy_media,
 )
-from backend.services.context_version_refs import context_version_ref
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.read_errors import (
     DuplicateSlugError,
     ReadNotFoundError,
@@ -41,6 +40,7 @@ from backend.services.read_errors import (
 from backend.services.review_risk_policy import ReviewRiskResolver
 from backend.services.tree_read import TreeReadService
 from backend.spi.types import AI_PROVENANCES
+from backend.utils.context_version_refs import context_version_ref
 from backend.utils.uuid import parse_uuid_or_none
 
 if TYPE_CHECKING:
@@ -125,6 +125,7 @@ class TreeService:
                 from backend.repositories.context_page_repo import (
                     get_page_by_id_for_update,
                 )
+                from backend.repositories.db_write_intent import acquire_write_intent
                 from backend.schemas.context_write import PublishContextPageRequest
                 from backend.services.context_draft_workflow import (
                     ContextTransactionFactory,
@@ -133,7 +134,6 @@ class TreeService:
                     record_draft_save,
                 )
                 from backend.services.context_write_service import ContextWriteService
-                from backend.services.db_write_intent import acquire_write_intent
                 from backend.services.page_service import PageService
 
                 acquire_write_intent(session)

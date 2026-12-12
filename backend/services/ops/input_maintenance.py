@@ -25,13 +25,13 @@ from backend.migrations.revision_modules.v0_1.input_restrictions_v1 import (
 )
 from backend.models.normalized_keys import normalize_search_key
 from backend.repositories.input_metadata_repair import InputMetadataRepairRepository
-from backend.services.context_version_refs import context_version_ref
 from backend.services.ops.input_history_audit import audit_preserved_inputs
 from backend.services.ops.migration_preflight import (
     evaluate_connection_preflight,
     evaluate_migration_preflight,
     make_non_mutating_engine,
 )
+from backend.utils.context_version_refs import context_version_ref
 
 # These explicit revisions retain the complete input CHECK contract; the
 # auth revision allows absent native email; all present addresses retain the

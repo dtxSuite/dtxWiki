@@ -37,7 +37,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from hashlib import sha256
 
-from backend.services.lint.autofix import table_row_semantic_key
 from backend.utils.content_hash import content_hash
 from backend.utils.markdown_parser import (
     RawLine,
@@ -45,6 +44,7 @@ from backend.utils.markdown_parser import (
     parse_markdown,
     split_raw_lines,
 )
+from backend.utils.markdown_table import table_row_semantic_key
 
 # token.type -> block kind, for every top-level block type this parser
 # configuration (commonmark + table, see markdown_parser.py) can produce.

@@ -21,13 +21,13 @@ from backend.models.auth_verification import EmailConflictRequest
 from backend.models.base import utc_now
 from backend.models.server_admin import ServerAdmin
 from backend.models.user import User
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.audit_service import AuditService
 from backend.services.auth.account_credentials import (
     retire_user_llm_connections,
     revoke_user_credentials,
 )
 from backend.services.auth.login_transactions import AuthFlowError
-from backend.services.db_write_intent import acquire_write_intent
 
 TICKET_TTL_SECONDS = 10 * 60
 TICKET_MAX_BYTES = 4096

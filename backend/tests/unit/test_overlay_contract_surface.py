@@ -12,12 +12,18 @@ import pytest
 from sqlalchemy.orm import Session
 
 import backend.policy.auth as compat_auth
+import backend.schemas.context_drafts as compat_drafts
 import backend.schemas.read as compat_read
 from backend.app.container import assemble
 from backend.app.main import create_app
 from backend.services.graph_service import GraphService
 from backend.services.review_service import ReviewService
 from backend.spi import DEFAULT_REST_ROLE, ActorContext, RankedResult, SearchFilters
+from backend.spi.context_drafts import (
+    ContextDraftAuthor,
+    ContextDraftInfo,
+    ContextDraftReview,
+)
 from backend.worker.registry import JobHandler, register
 from backend.worker.runtime import OneShotWorker
 
@@ -234,10 +240,14 @@ def test_spi_payload_types_are_canonical_and_import_lightweight():
     assert compat_auth.DEFAULT_REST_ROLE == DEFAULT_REST_ROLE
     assert compat_read.RankedResult is RankedResult
     assert compat_read.SearchFilters is SearchFilters
+    assert compat_drafts.ContextDraftAuthor is ContextDraftAuthor
+    assert compat_drafts.ContextDraftInfo is ContextDraftInfo
+    assert compat_drafts.ContextDraftReview is ContextDraftReview
 
     probe = (
         "import sys; import backend.spi; "
         "assert 'fastapi' not in sys.modules; "
+        "assert not any(n.startswith('backend.schemas') for n in sys.modules); "
         "assert not any(n.startswith('backend.services') for n in sys.modules)"
     )
     subprocess.run([sys.executable, "-c", probe], check=True)
@@ -279,7 +289,7 @@ SPI_PAYLOAD_FIELD_SHAPES = {
         "version_status": (
             "typing.Optional[typing.Literal['draft', 'published_snapshot']]"
         ),
-        "draft": "backend.schemas.context_drafts.ContextDraftInfo | None",
+        "draft": str(ContextDraftInfo | None),
         "heading_path": "list[str] | None",
         "section_id": "str | None",
         "source_ref": "dict[str, str] | None",

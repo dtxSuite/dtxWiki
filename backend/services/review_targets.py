@@ -32,15 +32,15 @@ from backend.services.actor_visible_read import (
     library_item_visible,
 )
 from backend.services.context_lifecycle import is_publishable_draft
-from backend.services.context_version_refs import (
-    referenced_context_version_id,
-    version_id_from_ref,
-)
 from backend.services.context_version_storage import ContextStorageServiceError
 from backend.services.workspace_urls import (
     agent_page_url,
     library_artifact_url,
     library_item_url,
+)
+from backend.utils.context_version_refs import (
+    referenced_context_version_id,
+    version_id_from_ref,
 )
 from backend.utils.page_frontmatter import parse_page_frontmatter
 

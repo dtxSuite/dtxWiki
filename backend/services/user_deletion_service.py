@@ -43,6 +43,8 @@ from backend.models.user_attribution import (
     USER_ATTRIBUTIONS,
     UserAttribution,
 )
+from backend.repositories.actor_display import keep_departed_author_name
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.workspace_scoped import (
     delete_in_workspace,
     update_in_workspace,
@@ -50,13 +52,11 @@ from backend.repositories.workspace_scoped import (
 from backend.services.audit_service import AuditService
 from backend.services.auth.account_credentials import retire_user_llm_connections
 from backend.services.credential_hashing import CredentialHasher
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.inbox.recipients import retire_workspace_recipient
 from backend.services.oauth_service import revoke_live_token_grant_families
 from backend.services.workspace_content_storage import WorkspaceContentStorage
 from backend.services.workspace_membership_service import WorkspaceMembershipService
 from backend.services.workspace_write import WorkspaceWriteService
-from backend.utils.actor_display import keep_departed_author_name
 
 logger = logging.getLogger(__name__)
 

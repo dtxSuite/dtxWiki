@@ -29,7 +29,7 @@ from backend.cli.integrations._common import (
     atomic_write_text,
     restrict_to_owner,
 )
-from backend.cli.mcp_url import (
+from backend.utils.mcp_url import (
     is_loopback_hostname,
     is_private_network_ip,
     normalize_mcp_endpoint_url,

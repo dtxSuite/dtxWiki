@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from backend.domain.browser_routes import safe_browser_query
+from backend.domain.context_locators import (
+    Locator,
+    classify,
+    is_app_link,
+    parse_workspace_navigation_reference,
+)
+from backend.domain.index_refs import parse_index_ref
 from backend.models.agent import AgentPage
 from backend.models.ask import AskSession
 from backend.models.context import ContextPage, ContextPageVersion, PageLink
@@ -21,25 +28,15 @@ from backend.models.workspace import Workspace
 from backend.repositories.workspace_scoped import get_in_workspace, select_in_workspace
 from backend.schemas.read import ContextLinkTarget, WikilinkTarget
 from backend.services.actor_visible_read import agent_page_visible, library_item_visible
-from backend.services.browser_routes import (
-    is_app_link_path,
-    legacy_workspace_entry,
-    match_browser_route,
-    safe_browser_query,
-)
 from backend.services.context_links import (
     LinkContext,
     LinkResolutionBatch,
-    Locator,
     _visible_index_route,
     active_page_link_condition,
-    classify,
     configured_self_origins,
     extract_links,
-    is_app_link,
     resolve,
 )
-from backend.services.index_refs import parse_index_ref
 from backend.services.library_canonical import (
     canonical_library_artifact_lookup,
     canonical_library_artifact_lookup_many,
@@ -465,7 +462,7 @@ def _server_navigation_target(
     navigation_batch: _NavigationBatch | None = None,
 ) -> tuple[bool, str | None]:
     """Confirm non-Context browser destinations in their proven source workspace."""
-    reference = _parse_workspace_navigation_reference(href, self_origins=self_origins)
+    reference = parse_workspace_navigation_reference(href, self_origins=self_origins)
     if reference is None:
         return False, None
     section, kind, target_id, explicit_workspace_id = reference
@@ -840,83 +837,6 @@ def _finding_target_visible(
         return False
 
 
-def _parse_workspace_navigation_reference(
-    href: str,
-    *,
-    self_origins: frozenset[str] = frozenset(),
-) -> tuple[str, str, UUID | None, UUID | None] | None:
-    try:
-        if href.startswith("//") or href != href.strip() or any(
-            ord(char) < 32 or ord(char) == 127 for char in href
-        ):
-            return None
-        parts = urlsplit(href)
-        if parts.scheme or parts.netloc:
-            if parts.username or parts.password:
-                return None
-            locator = classify(href, self_origins)
-            if not locator.absolute:
-                return None
-            if parts.path.startswith("//"):
-                return None
-            href = f"{parts.path}?{parts.query}" if parts.query else parts.path
-            parts = urlsplit(href)
-        if parts.scheme or parts.netloc or parts.username or parts.password:
-            return None
-        landing = legacy_workspace_entry(parts.path, parts.query)
-        if landing is not None and is_app_link_path(parts.path):
-            return landing.split("/", 1)[0], "overview", None, None
-        navigation_path = parts.path.rstrip("/")
-        if "//" in navigation_path:
-            return None
-        legacy_sections = {
-            "/context": "context",
-            "/library": "library",
-            "/agent": "agent",
-            "/review": "review",
-            "/ask": "ask",
-            "/lint": "lint",
-        }
-        if navigation_path in legacy_sections:
-            query = parse_qs(parts.query, strict_parsing=True)
-            expected_query = {
-                "context": "target",
-                "library": "target",
-                "agent": "target",
-                "review": "review",
-                "ask": "target",
-                "lint": "finding",
-            }[legacy_sections[navigation_path]]
-            if set(query) != {expected_query} or len(query[expected_query]) != 1:
-                return None
-            return (
-                legacy_sections[navigation_path],
-                "legacy_target",
-                UUID(query[expected_query][0]),
-                None,
-            )
-        chat_match = re.fullmatch(r"/chats/([0-9a-fA-F-]{36})", navigation_path)
-        if chat_match is not None and not parts.query:
-            return "chats", "legacy_target", UUID(chat_match[1]), None
-        if not safe_browser_query(parts.query, parts.path):
-            return None
-        match = match_browser_route(parts.path)
-        if match is None:
-            return None
-        route, params = match.route, match.params
-        if route.locator_kind is not None:
-            # Context document reads keep the existing pin/version resolver.
-            return None
-        return (
-            route.section,
-            route.kind,
-            UUID(params[route.target_param]) if route.target_param else None,
-            UUID(params["workspaceId"]) if "workspaceId" in params else None,
-        )
-    except (ValueError, UnicodeError):
-        return None
-
-
 def _tree_node_visible(
     session: Session,
     node: WorkspaceTreeNode,
@@ -944,7 +864,7 @@ def _visible_tree_node_ids_for_links(
     candidate_ids: set[UUID] = set()
     candidate_sections: set[str] = set()
     for href in hrefs:
-        reference = _parse_workspace_navigation_reference(
+        reference = parse_workspace_navigation_reference(
             href, self_origins=self_origins
         )
         if reference is None:
@@ -998,7 +918,7 @@ def _navigation_batch(
     review_ids: set[UUID] = set()
     finding_ids: set[UUID] = set()
     for href in hrefs:
-        reference = _parse_workspace_navigation_reference(
+        reference = parse_workspace_navigation_reference(
             href, self_origins=self_origins
         )
         if reference is None:

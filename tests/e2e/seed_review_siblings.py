@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from backend.app.db import make_engine
 from backend.models.change import ChangeOperation, ChangeSet
 from backend.models.review import ReviewItem
-from backend.services.db_write_intent import acquire_workspace_write_intent
+from backend.repositories.db_write_intent import acquire_workspace_write_intent
 
 
 def main() -> None:

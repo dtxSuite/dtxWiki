@@ -51,6 +51,7 @@ from backend.models.library import (
     LibraryRun,
     LibraryRunConversionDetail,
 )
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.media_blob_reference import (
     BlobReferenceOwnerKind,
     SqlAlchemyBlobReferenceLedger,
@@ -69,7 +70,6 @@ from backend.services.conversion_result_validator import (
     validate_conversion_result,
 )
 from backend.services.converter_registry import ConverterRegistry
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.job_queue import JobQueueService
 from backend.services.library_blob_storage import (
     FilesystemLibraryBlobStore,

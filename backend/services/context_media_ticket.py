@@ -15,8 +15,8 @@ from backend.context_media.domain.image_formats import ContextImageMediaType
 from backend.models.base import utc_now
 from backend.models.oauth import OAuthAccessTokenJti, OAuthConsent, OAuthRefreshToken
 from backend.models.user import User
-from backend.policy.auth import _actor_from_user
 from backend.services.api_token_service import ApiTokenService, InvalidApiTokenError
+from backend.services.auth.request_actor import _actor_from_user
 from backend.services.credential_hashing import CredentialHasher
 from backend.services.oauth_service import to_aware_utc
 from backend.services.session_service import authenticated_user

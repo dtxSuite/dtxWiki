@@ -272,12 +272,12 @@ def test_registered_browser_routes_accept_router_variants_and_project_full_links
     # The full permalink input also goes through observable reader projection;
     # a foreign explicit workspace makes any accidental target lookup fail
     # without adding a database scenario.
-    from backend.services.browser_routes import BROWSER_ROUTES, match_browser_route
-    from backend.services.context_link_targets import (
-        _parse_workspace_navigation_reference,
-        markdown_link_targets,
+    from backend.domain.browser_routes import BROWSER_ROUTES, match_browser_route
+    from backend.domain.context_locators import (
+        classify,
+        parse_workspace_navigation_reference,
     )
-    from backend.services.context_links import classify
+    from backend.services.context_link_targets import markdown_link_targets
 
     source_workspace = UUID("11111111-1111-4111-8111-111111111111")
     destination_workspace = "33333333-3333-4333-8333-333333333333"
@@ -307,7 +307,7 @@ def test_registered_browser_routes_accept_router_variants_and_project_full_links
             if route.locator_kind == "stable_full":
                 full_href = href
         else:
-            assert _parse_workspace_navigation_reference(href) is not None, href
+            assert parse_workspace_navigation_reference(href) is not None, href
 
     assert full_href is not None
     authored = f"[Foreign document]({full_href})"

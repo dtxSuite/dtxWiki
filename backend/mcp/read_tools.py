@@ -10,6 +10,8 @@ from pydantic import ValidationError
 
 from backend.app.container import ToolCallContext
 from backend.app.settings import get_settings
+from backend.domain.context_locators import parse_workspace_navigation_reference
+from backend.domain.index_refs import parse_index_ref
 from backend.mcp.envelope import (
     apply_payload_warnings,
     error_envelope,
@@ -94,7 +96,6 @@ from backend.services.coverage_service import (
 )
 from backend.services.db_read_snapshot import acquire_consistent_read_snapshot
 from backend.services.grep_wiki import grep_wiki as grep_wiki_service
-from backend.services.index_refs import parse_index_ref
 from backend.services.maintenance_rounds import UNTRUSTED_CONTEXT_NOTICE
 from backend.services.mcp_context_projection import (
     configured_mcp_public_origin,
@@ -1011,11 +1012,7 @@ def read_concept(payload: dict, ctx: ToolCallContext) -> ReadConceptOutput:
         if index_ref is not None and index_ref.kind == "context"
         else request.path
     )
-    from backend.services.context_link_targets import (
-        _parse_workspace_navigation_reference,
-    )
-
-    library_url = _parse_workspace_navigation_reference(request.path)
+    library_url = parse_workspace_navigation_reference(request.path)
     library_ref = index_ref is not None and index_ref.kind == "library"
     library_match = library_ref or (
         library_url is not None and library_url[:2] == ("library", "item")

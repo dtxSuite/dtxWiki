@@ -26,7 +26,12 @@ from backend.api.context_media_upload_limits import (
     ContextMediaUploadRoute,
 )
 from backend.api.context_pages import service_error_response
-from backend.api.deps import RestActorDep, ServicesDep, TargetResolvedRestActorDep
+from backend.api.deps import (
+    RestActorDep,
+    ServicesDep,
+    TargetResolvedRestActorDep,
+    defer_token_scope_until_target,
+)
 from backend.app.errors import build_rest_error_response
 from backend.app.state import get_container_from_app
 from backend.context_media.application import ContextMediaService
@@ -53,23 +58,20 @@ from backend.media.application import (
     if_range_allows_range,
     parse_http_byte_range,
 )
-from backend.policy.auth import (
-    ActorContext,
-    _bind_request_actor,
-    bearer_scheme,
-    get_rest_actor,
-    raise_unauthorized,
-)
-from backend.policy.rest_scopes import (
-    defer_token_scope_until_target,
-    scope_actor_to_resolved_workspace,
-)
+from backend.policy.auth import ActorContext
+from backend.policy.rest_scopes import scope_actor_to_resolved_workspace
 from backend.schemas.common import RESTConflictErrorBody, RESTErrorBody
 from backend.schemas.context_media import (
     ContextMediaAssetListResponse,
     ContextMediaCapabilitiesResponse,
     ContextMediaDeleteResponse,
     ContextMediaUploadResponse,
+)
+from backend.services.auth.request_actor import (
+    _bind_request_actor,
+    bearer_scheme,
+    get_rest_actor,
+    raise_unauthorized,
 )
 from backend.services.context_image_ingest import (
     CONTEXT_IMAGE_INGEST_ERROR_CODES,

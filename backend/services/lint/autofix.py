@@ -33,6 +33,13 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from backend.utils.markdown_fence import fence_opener, is_fence_closer
+from backend.utils.markdown_table import (
+    TableRowSemanticKey,
+    is_separator_row,
+    separator_cell_alignment,
+    split_table_cells,
+    table_row_semantic_key,
+)
 from backend.utils.page_frontmatter import frontmatter_body_offset
 
 logger = logging.getLogger(__name__)
@@ -59,9 +66,6 @@ class MarkdownBlockKind(StrEnum):
 
 _BLOCK_KINDS = tuple(MarkdownBlockKind)
 _BLOCK_KIND_CODES = {kind: index for index, kind in enumerate(_BLOCK_KINDS)}
-
-TableCellSemanticKey = tuple[str, str]
-TableRowSemanticKey = tuple[TableCellSemanticKey, ...]
 
 
 @dataclass(frozen=True)
@@ -299,7 +303,6 @@ _UL_RE = re.compile(r"^(\s*)[*+-](\s+)(.*)$")
 # Thematic break: >=3 of the SAME -, * or _ marker, optionally space/tab
 # separated. Checked before the list rule so "* * *" is never made a list item.
 _THEMATIC_BREAK_RE = re.compile(r"^ {0,3}([-*_])[ \t]*(?:\1[ \t]*){2,}$")
-_TABLE_SEP_CELL_RE = re.compile(r"^:?-+:?$")
 
 
 def _is_indented_code(line: str) -> bool:
@@ -311,96 +314,16 @@ def _is_indented_code(line: str) -> bool:
     return len(line) - len(line.lstrip(" ")) >= 4
 
 
-def _split_cells(row: str) -> list[str]:
-    """Split a table row into trimmed cells.
-
-    Honors backslash escapes (``\\|``) and inline code spans (`` `a|b` ``) so a
-    pipe inside a cell is never mistaken for a column delimiter, and drops the
-    optional leading/trailing outer pipes.
-    """
-    s = row.strip()
-    cells: list[str] = []
-    buf: list[str] = []
-    backtick_run = 0  # length of the inline code span we're inside, or 0
-    i = 0
-    while i < len(s):
-        ch = s[i]
-        if ch == "\\" and i + 1 < len(s):
-            buf.append(s[i : i + 2])  # keep the escape + escaped char verbatim
-            i += 2
-            continue
-        if ch == "`":
-            j = i
-            while j < len(s) and s[j] == "`":
-                j += 1
-            run = j - i
-            if backtick_run == 0:
-                backtick_run = run
-            elif run == backtick_run:
-                backtick_run = 0
-            buf.append("`" * run)
-            i = j
-            continue
-        if ch == "|" and backtick_run == 0:
-            cells.append("".join(buf).strip())
-            buf = []
-            i += 1
-            continue
-        buf.append(ch)
-        i += 1
-    cells.append("".join(buf).strip())
-    if cells and cells[0] == "":
-        cells = cells[1:]
-    if cells and cells[-1] == "":
-        cells = cells[:-1]
-    return cells
-
-
-def _is_separator_row(cells: list[str]) -> bool:
-    return bool(cells) and all(_TABLE_SEP_CELL_RE.match(c) for c in cells)
-
-
 def _is_well_formed_table(rows: list[list[str]]) -> bool:
     """True only for an unambiguous GFM table: >=2 rows, the separator row
     immediately after the header, and every row sharing the header's column
     count. Anything else is left verbatim (fail-closed)."""
     if len(rows) < 2:
         return False
-    if not _is_separator_row(rows[1]):
+    if not is_separator_row(rows[1]):
         return False
     header_w = len(rows[0])
     return header_w > 0 and all(len(r) == header_w for r in rows)
-
-
-def _cell_align(sep_cell: str) -> str:
-    left = sep_cell.startswith(":")
-    right = sep_cell.endswith(":")
-    if left and right:
-        return "center"
-    if right:
-        return "right"
-    if left:
-        return "left"
-    return "none"
-
-
-def table_row_semantic_key(row: str, *, separator: bool = False) -> TableRowSemanticKey:
-    """Return a width-independent semantic key for one table row.
-
-    Cell padding and optional outer pipes are intentionally absent.  Escaped
-    pipes and pipes inside inline-code spans remain cell content because this
-    delegates to the same splitter used by table formatting.  When the caller
-    identifies the table's separator row, dash width is non-semantic while
-    alignment remains part of the key.  A data cell containing ``---`` stays
-    ordinary text and cannot be confused with the separator row.
-    """
-
-    return tuple(
-        ("separator", _cell_align(cell))
-        if separator and _TABLE_SEP_CELL_RE.fullmatch(cell)
-        else ("text", cell)
-        for cell in _split_cells(row)
-    )
 
 
 def _sep_cell(width: int, align: str) -> str:
@@ -419,10 +342,10 @@ def _format_table(block: list[str]) -> list[str]:
     Every row has exactly ``len(header)`` cells and the separator is row 1, so no
     padding or separator search is needed (both were StopIteration footguns).
     """
-    rows = [_split_cells(line) for line in block]
+    rows = [split_table_cells(line) for line in block]
     width = len(rows[0])
     sep_idx = 1
-    aligns = [_cell_align(c) for c in rows[sep_idx]]
+    aligns = [separator_cell_alignment(c) for c in rows[sep_idx]]
 
     col_w = [0] * width
     for i, r in enumerate(rows):
@@ -585,7 +508,7 @@ def analyze_markdown(
         if not pipe_run:
             return
         raw_lines = [line for line, _source_line_index in pipe_run]
-        rows = [_split_cells(line) for line in raw_lines]
+        rows = [split_table_cells(line) for line in raw_lines]
         well_formed = _is_well_formed_table(rows)
         kind = MarkdownBlockKind.TABLE if well_formed else MarkdownBlockKind.PIPE_RUN
         emitted_lines = _format_table(raw_lines) if well_formed else raw_lines

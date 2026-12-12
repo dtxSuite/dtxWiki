@@ -1,13 +1,13 @@
 from types import SimpleNamespace
 from uuid import uuid4
 
-from backend.services.context_lifecycle import (
+from backend.domain.context_close_reasons import (
     CLOSE_REASON_MERGED,
     CLOSE_REASON_REJECTED,
     CLOSE_REASON_WITHDRAWN,
-    context_closed_reasons,
 )
-from backend.services.context_version_refs import context_version_ref
+from backend.repositories.context_review_disposition import context_closed_reasons
+from backend.utils.context_version_refs import context_version_ref
 
 
 class _Session:

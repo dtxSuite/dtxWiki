@@ -9,7 +9,6 @@ from backend.context_media.domain.models import ActorIdentity
 from backend.context_media.domain.policy import CONTEXT_MEDIA_POLICY_REVISION
 from backend.mcp.context_tools import _stale_base_envelope
 from backend.mcp.envelope import error_envelope, ok_envelope, validation_error_envelope
-from backend.policy.auth import public_base_url_from_request
 from backend.schemas.mcp.upload_tools import (
     UploadImageInput,
     UploadImageResult,
@@ -18,6 +17,7 @@ from backend.schemas.mcp.upload_tools import (
     UploadImageToolOutput,
     decode_image_base64,
 )
+from backend.services.auth.request_actor import public_base_url_from_request
 from backend.services.context_image_ingest import (
     ContextImageIngestCommand,
     ContextImageIngestError,

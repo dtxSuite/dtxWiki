@@ -9,8 +9,8 @@ from backend.catalog.mcp_apps import get_mcp_app_catalog_repository
 from backend.models.api_token import ApiToken
 from backend.models.workspace import MCPClient
 from backend.policy.auth import ActorContext
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.audit_service import AuditService
-from backend.services.db_write_intent import acquire_write_intent
 
 
 class MCPClientRuntimeDenied(PermissionError):

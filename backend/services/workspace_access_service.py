@@ -11,8 +11,8 @@ from backend.models.context import ContextPage
 from backend.models.user import User
 from backend.models.workspace import Workspace, WorkspaceMembership
 from backend.models.workspace_join import WorkspaceJoinRequest
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.audit_service import AuditService
-from backend.services.db_write_intent import acquire_write_intent
 
 WORKSPACE_VISIBILITIES = ("private", "team", "public")
 WORKSPACE_JOIN_POLICIES = ("invite_only", "request")

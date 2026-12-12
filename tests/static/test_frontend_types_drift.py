@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from backend.services.browser_routes import render_typescript
+from backend.domain.browser_routes import render_typescript
 
 ROOT = Path(__file__).resolve().parents[2]
 

@@ -2031,7 +2031,7 @@ def test_context_version_review_metadata_scopes_to_caller_workspace():
     # directly, as its own docstring-equivalent comment must say, to pin a
     # regression oracle for the fix rather than claim it's live.
     from backend.models.review import ReviewItem
-    from backend.services.context_review_disposition import (
+    from backend.repositories.context_review_disposition import (
         context_version_review_metadata,
     )
 

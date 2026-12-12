@@ -2322,7 +2322,7 @@ def test_mcp_http_envelope_preserves_token_workspace_denied(page_service):
     at all. This scenario still reaches `resolve_workspace_for_actor`'s
     mismatch branch, though: `token_workspace_ids` is no longer read off the
     JWT, it is the token's LIVE `oauth_consents` allowed-workspace set,
-    fetched per request by `backend.policy.auth._authenticate_oauth_token`
+    fetched per request by `request_actor._authenticate_oauth_token`
     (T2) and threaded into `ActorContext` exactly as an API token's
     workspace grants already are. Since that set is non-empty ({the granted
     workspace}) and does not contain the foreign one requested,
@@ -2682,7 +2682,7 @@ def test_oauth_jwt_ignores_the_workspace_claim_whatever_it_holds(page_service):
     ("a token with no valid workspace binding must not silently pass
     authentication") is preserved by a DIFFERENT mechanism now: a live
     ``oauth_consents`` lookup, made per request by
-    ``backend.policy.auth._authenticate_oauth_token``, not by this
+    ``request_actor._authenticate_oauth_token``, not by this
     claim-shape check. So a hand-crafted JWT's ``workspace_id`` claim --
     whatever value it holds, valid UUID or garbage -- is simply inert:
     verification succeeds or fails for entirely unrelated reasons (jti

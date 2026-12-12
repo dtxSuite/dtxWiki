@@ -24,8 +24,8 @@ from backend.policy.trust_boundaries import (
     actor_kind_for_check,
     actor_with_target_workspace_scope,
 )
+from backend.repositories.context_visibility import context_media_version_is_readable
 from backend.repositories.workspace_scoped import select_in_workspace
-from backend.services.actor_visible_read import context_media_version_is_readable
 from backend.services.public_page_exposure import (
     exposure_scope_for_workspace,
     valid_public_exposed_version_id,

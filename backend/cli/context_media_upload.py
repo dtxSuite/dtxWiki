@@ -20,7 +20,6 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from backend.catalog.mcp_apps.security import is_safe_secret_env_name
 from backend.cli.integrations._common import OWNER_ONLY_FILE_MODE, atomic_write_text
-from backend.cli.mcp_url import normalize_mcp_endpoint_url
 from backend.context_media.domain.image_formats import (
     CONTEXT_IMAGE_FORMATS,
     ContextImageMediaType,
@@ -33,7 +32,8 @@ from backend.domain.credential_input import (
 from backend.schemas.context_media import ContextMediaUploadResponse
 from backend.schemas.mcp.upload_tools import UploadImageTicket
 from backend.services.context_media_ticket import TICKET_PREFIX
-from backend.services.ops.runtime_lock import RuntimeLockHeldError, acquire_path
+from backend.utils.file_lock import RuntimeLockHeldError, acquire_path
+from backend.utils.mcp_url import normalize_mcp_endpoint_url
 
 _TICKET_INPUT_MAX_BYTES = 1024 * 1024
 _MIME_BY_SUFFIX = {

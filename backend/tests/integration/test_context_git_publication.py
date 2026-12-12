@@ -21,6 +21,7 @@ from backend.context_versions.codecs import MarkdownCodec
 from backend.context_versions.domain import ContextVersionStorageError
 from backend.models.context import ContextPage, ContextPageVersion
 from backend.repositories.context_page_repo import get_page_by_id_for_update
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.scripts.seed_dev import seed_default_workspace
 from backend.services.context_lifecycle import apply_context_publication
 from backend.services.context_version_storage import (
@@ -28,7 +29,6 @@ from backend.services.context_version_storage import (
     align_publication,
     verify_context_storage,
 )
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.review_service import ReviewService
 from backend.tests.integration.test_context_review_publish import (
     ACTOR_UUID,

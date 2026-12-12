@@ -18,6 +18,7 @@ from backend.domain.prepared_body import PreparedBody
 from backend.models.base import utc_now
 from backend.models.context import ContextPage, ContextPageVersion, PageLink
 from backend.models.tree import WorkspaceTreeNode
+from backend.repositories.actor_display import resolve_actor_display_name
 from backend.repositories.context_visibility import (
     PUBLISHED_CONTEXT_VERSION_STATUSES,
     visible_context_version_expression,
@@ -28,7 +29,6 @@ from backend.repositories.workspace_scoped import (
     join_in_workspace,
     select_in_workspace,
 )
-from backend.utils.actor_display import resolve_actor_display_name
 from backend.utils.block_identity import (
     BlockOperationProvenance,
     block_map_for_version,

@@ -14,8 +14,8 @@ from uuid import UUID, uuid4
 from mcp.types import CallToolResult, TextContent
 from pydantic import BaseModel
 
-from backend.api.metrics import inc_mcp_tool_call
 from backend.app.container import ToolCallContext
+from backend.app.metrics import inc_mcp_tool_call
 from backend.domain.input_policy import InputPolicyError
 from backend.mcp.conversation import resolve_conversation_token
 from backend.mcp.envelope import (
@@ -114,7 +114,7 @@ _CORRECTNESS_CRITICAL_TRACE_TOOLS = frozenset(
 # whole deployment out of its load balancer for a telemetry write, which is
 # the outage this swallow exists to avoid.
 #
-# Process-local, like the counters in backend/api/metrics.py: a deployment
+# Process-local, like the counters in backend/app/metrics.py: a deployment
 # running several app processes gets one count per process, and each reports
 # only its own.
 _trace_persistence_lock = threading.Lock()

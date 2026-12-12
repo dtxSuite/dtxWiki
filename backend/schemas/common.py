@@ -4,6 +4,8 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from backend.domain.wire_contract import WIRE_EXPLICIT_FIELD as WIRE_EXPLICIT_FIELD
+
 # Envelope FAMILY markers. These name the shape of the result envelope a
 # caller has to parse -- `llmwiki.mcp.v1` is pinned as a `Literal` on
 # MCPResultEnvelope, is the `v1` in the checked-in `shared/schemas/mcp/v1/`
@@ -267,11 +269,6 @@ REST_SCHEMA_VERSION = "llmwiki.rest.v1"
 MCP_RELEASED_TOOL_CONTRACT_REVISION = 31
 MCP_RELEASED_TOOL_CONTRACT_DIGEST = "10ac5fe69e16"
 MCP_TOOL_CONTRACT_REVISION = 32
-# Marks a field whose null means "unknown" on the MCP wire. Fields at their
-# declared default are left off the wire (backend/mcp/protocol/wire_defaults.py);
-# a field carrying this marker is always sent, so an absent value can never be
-# confused with an unknown one.
-WIRE_EXPLICIT_FIELD = {"x-wire-explicit": True}
 ERROR_CODES = (
     "not_found",
     "no_open_edit",

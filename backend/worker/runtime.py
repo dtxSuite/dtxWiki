@@ -22,12 +22,12 @@ from backend.models.library import (
 )
 from backend.models.lint import LintRun
 from backend.models.workspace import Workspace
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.workspace_scoped import get_in_workspace
 from backend.services.actor_identities import SYSTEM_FEEDBACK_RESOLVER_ACTOR_ID
 from backend.services.bundle_expiration import BundleExpirationService
 from backend.services.context_media_orphan_sweep import ContextMediaOrphanSweepService
 from backend.services.context_media_policy import read_context_media_policy
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.extraction_service import ExtractionService
 from backend.services.feedback_errors import FeedbackItemNotFoundError
 from backend.services.feedback_resolver_service import FeedbackResolverService

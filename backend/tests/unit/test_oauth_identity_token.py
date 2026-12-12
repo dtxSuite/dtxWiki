@@ -8,8 +8,9 @@ its own separate ``/oauth/authorize`` round that minted a separate token).
 An OAuth access token now embeds NO workspace claim at all. A credential
 (the (user, client) pair) instead carries an ALLOWED-WORKSPACE SET, held as
 one ``oauth_consents`` row per allowed workspace (``removed_at IS NULL``),
-read LIVE on every request by ``backend.policy.auth._authenticate_oauth_token``
-into ``ActorContext.token_workspace_ids``. Reaching a workspace no longer
+read LIVE on every request by
+``backend.services.auth.request_actor._authenticate_oauth_token`` into
+``ActorContext.token_workspace_ids``. Reaching a workspace no longer
 needs its own token: consenting to an additional workspace for the SAME
 client (a second ``/oauth/authorize`` round, or a Settings ``PATCH
 /oauth/consents`` workspace_ids expansion) makes the ALREADY-ISSUED token
@@ -156,11 +157,10 @@ def _consent_workspaces(service, client_id, *, user_id, workspace_ids, scope):
 def _oauth_ctx_actor(actor, session_factory):
     """Build the policy-layer ActorContext for a verified OAuthAccessTokenActor.
 
-    Mirrors what ``backend/policy/auth.py::_authenticate_oauth_token`` builds
-    for a real request (P10.3 T3): the allowed-workspace SET is read LIVE
-    from ``oauth_consents`` (``removed_at IS NULL``) for this (user, client)
-    pair on every call -- the token itself carries no workspace claim any
-    more, so there is nothing to mirror off the token.
+    Mirrors ``_authenticate_oauth_token`` in
+    ``backend/services/auth/request_actor.py`` (P10.3 T3): the allowed-workspace
+    set is read from ``oauth_consents`` (``removed_at IS NULL``) on every
+    call for this (user, client) pair. The token omits workspace claims.
     """
     from backend.policy.auth import ActorContext
 

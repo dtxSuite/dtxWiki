@@ -1,18 +1,3 @@
-from dataclasses import replace as _replace
-
-from sqlalchemy import CheckConstraint as _CheckConstraint
-from sqlalchemy import event as _event
-from sqlalchemy.engine import Connection as _Connection
-
-from backend.migrations.revision_modules.v0_1.input_restrictions_v1 import (
-    RULES as _INPUT_RULES,
-)
-from backend.migrations.revision_modules.v0_1.input_restrictions_v1 import (
-    StoredInputCheck as _StoredInputCheck,
-)
-from backend.migrations.revision_modules.v0_1.input_restrictions_v1 import (
-    check_encoding as _check_input_encoding,
-)
 from backend.models.agent import AgentPage, AgentPageVersion
 from backend.models.api_token import ApiToken, ApiTokenWorkspace
 from backend.models.app_metadata import AppMetadata
@@ -73,6 +58,7 @@ from backend.models.inbox import (
     WorkspaceInboxEntry,
     WorkspaceInboxRecipient,
 )
+from backend.models.input_storage import install_input_storage_checks
 from backend.models.job import Job, WorkspaceJobHint
 from backend.models.library import (
     LibraryArtifact,
@@ -146,25 +132,7 @@ from backend.models.workspace_credential_grant import WorkspaceCredentialGrant
 from backend.models.workspace_join import WorkspaceJoinRequest
 from backend.models.workspace_purge_grant import WorkspacePurgeGrant
 
-# A single versioned storage contract is shared by create_all and Alembic.
-# Historical snapshots/versions deliberately have no retrospective CHECK.
-for _rule in _INPUT_RULES:
-    _current_rule = (
-        _replace(_rule, nullable=True)
-        if (_rule.table, _rule.field) == ("users", "email")
-        else _rule
-    )
-    Base.metadata.tables[_rule.table].append_constraint(
-        _CheckConstraint(_StoredInputCheck(_current_rule), name=_rule.name)
-    )
-
-
-@_event.listens_for(Base.metadata, "before_create")
-def _verify_input_storage_encoding(_metadata, connection, **_kwargs):
-    # DDL compilation with create_mock_engine has no database to inspect.
-    if isinstance(connection, _Connection):
-        _check_input_encoding(connection)
-
+install_input_storage_checks(Base.metadata)
 
 __all__ = [
     "AccountInboxEntry",

@@ -185,6 +185,10 @@ from backend.services.activity_feed_service import (
     ActivityFeedService,
     InvalidActivityTokenError,
 )
+from backend.services.actor_display import (
+    DeferredIdentityLabels,
+    resolve_actor_display_names,
+)
 from backend.services.actor_visible_read import context_page_id_visible
 from backend.services.ask_types import InvalidUserMessageError
 from backend.services.context_link_targets import markdown_link_targets
@@ -209,7 +213,6 @@ from backend.services.coverage_service import (
     resolve_coverage_gap,
 )
 from backend.services.db_read_snapshot import acquire_consistent_read_snapshot
-from backend.services.db_write_intent import acquire_workspace_write_intent
 from backend.services.favorite_service import set_favorite
 from backend.services.library_binary_registration import (
     LibraryUploadPolicyChangedError,
@@ -269,10 +272,6 @@ from backend.services.workspace_write import (
     WorkspaceDeleteRejectedError,
 )
 from backend.spi.conversion import ConversionLimits
-from backend.utils.actor_display import (
-    DeferredIdentityLabels,
-    resolve_actor_display_names,
-)
 
 router = APIRouter(prefix="/workspaces", tags=["read"])
 logger = logging.getLogger(__name__)
@@ -3687,7 +3686,7 @@ def decide_reviews_bulk(
         # does not roll back the others.
         try:
             with session_factory.begin() as session:
-                acquire_workspace_write_intent(session)
+                # Locked preflight takes SQLite's write intent before reading.
                 preflight = svc.review.approval_preflight(
                     session,
                     workspace_id,

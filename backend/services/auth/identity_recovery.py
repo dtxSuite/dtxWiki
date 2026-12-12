@@ -10,10 +10,10 @@ from backend.models.auth_identity import UserIdentity
 from backend.models.base import utc_now
 from backend.models.server_admin import ServerAdmin
 from backend.models.user import User
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.audit_service import AuditService
 from backend.services.auth.account_credentials import revoke_user_credentials
 from backend.services.auth.provider_registry import ProviderRegistry
-from backend.services.db_write_intent import acquire_write_intent
 
 
 class IdentityRecoveryError(RuntimeError):

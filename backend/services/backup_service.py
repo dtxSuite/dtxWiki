@@ -34,6 +34,8 @@ from backend.app.data_dir import data_dir as default_data_dir
 from backend.app.data_dir import default_sqlite_path
 from backend.app.settings import Settings
 from backend.services.ops import db_lock
+from backend.utils.env_file import read_env_file
+from backend.utils.file_ownership import set_key_ownership
 
 MANIFEST_NAME = "manifest.json"
 MANIFEST_SCHEMA = 3
@@ -86,8 +88,6 @@ def check_restore_paths(backup: Path, env_file: Path | None) -> None:
     env_backup = resolve_backup_dir(backup) / ENV_BACKUP_NAME
     if not env_backup.exists():
         return
-    from backend.cli.prod_setup import read_env_file
-
     restored = _storage_locations(read_env_file(env_backup))
     live = _storage_locations(read_env_file(env_file))
     changed = [key for key in restored if restored[key] != live[key]]
@@ -320,8 +320,6 @@ def _secret_restore_paths(
 ) -> tuple[Path | None, Path]:
     """Resolve configured secrets from the environment that will be live."""
     if restored_env is not None:
-        from backend.cli.prod_setup import read_env_file
-
         values = read_env_file(restored_env)
         jwt_path = values.get("DTXWIKI_OAUTH_JWT_PRIVATE_KEY_PATH")
         keyring_path = values.get("DTXWIKI_LLM_CREDENTIAL_KEYRING_FILE")
@@ -354,8 +352,6 @@ def restore_backup(
     DB together with reinstalling the matching code version, so the downversion
     fail-safe is never tripped.
     """
-    from backend.cli.prod_setup import set_key_ownership
-
     backup_dir = resolve_backup_dir(backup)
     manifest = read_manifest(backup_dir)
     verify_backup_integrity(backup_dir)  # refuse to restore a corrupt snapshot

@@ -8,21 +8,19 @@ the exempt prefix list default-deny bearer access.
 The registry stores the *internal* scopes each route requires (e.g. ``read``,
 ``draft-write``). Tokens that hold the umbrella scopes (``mcp:read`` /
 ``mcp:write`` / ``mcp:agent``) satisfy these requirements transparently via
-``has_required_scope`` — see ``backend.mcp.scopes.expanded_actor_scopes``.
+``has_required_scope`` — see ``backend.policy.mcp_scopes.expanded_actor_scopes``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
-from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request
 
 from backend.app.state import get_container_from_app, get_session_factory_from_app
-from backend.mcp.scopes import has_required_scope
-from backend.policy.auth import ActorContext, get_rest_actor
-from backend.policy.mcp_scopes import CONTEXT_PAGE_BODY_SCOPES
+from backend.domain.read_errors import RejectedByPolicyError
+from backend.policy.mcp_scopes import CONTEXT_PAGE_BODY_SCOPES, has_required_scope
 from backend.policy.rbac import (
     GrantReplicaMissingError,
     WorkspacePlaneUnavailableError,
@@ -31,7 +29,7 @@ from backend.policy.rbac import (
 )
 from backend.policy.trust_boundaries import actor_with_target_workspace_scope
 from backend.policy.workspace_resolution import workspace_existence_is_hidden
-from backend.services.read_errors import RejectedByPolicyError
+from backend.spi.types import ActorContext
 
 # (HTTP method, FastAPI route path template) → required scopes (any-of).
 REST_REQUIRED_SCOPES: dict[tuple[str, str], tuple[str, ...]] = {
@@ -687,9 +685,9 @@ def _request_route_path(request: Request) -> str:
     return str(request.scope.get("path") or "")
 
 
-def require_token_scope(
+def scope_authenticated_actor(
     request: Request,
-    actor: Annotated[ActorContext, Depends(get_rest_actor)],
+    actor: ActorContext,
 ) -> ActorContext:
     """Enforce token-scope on REST endpoints for bearer-token actors.
 
@@ -726,8 +724,8 @@ def _require_live_consent_for_bound_workspace(
     a target-scoped route narrows it): ``token_workspace_ids`` is already
     read live from ``oauth_consents`` (``removed_at IS NULL``) at
     authentication time, for EVERY request, not only target-scoped ones (see
-    ``backend.policy.auth._authenticate_oauth_token``). A route with no path
-    target has no single workspace left to re-check consent against -- the
+    ``request_actor._authenticate_oauth_token``). A route with no path target
+    has no single workspace left to re-check consent against -- the
     live read that mattered already ran during authentication. What remains
     this function's job is the same "no allowed workspace" fail-closed
     contract every target-scoped route enforces via
@@ -753,9 +751,9 @@ def _require_live_consent_for_bound_workspace(
     return actor
 
 
-def defer_token_scope_until_target(
+def defer_scope_for_authenticated_actor(
     request: Request,
-    actor: Annotated[ActorContext, Depends(get_rest_actor)],
+    actor: ActorContext,
 ) -> ActorContext:
     """Authenticate a late-target route while retaining registry fail-closed.
 
@@ -883,7 +881,7 @@ def scope_actor_to_request_workspace(
 
     D-01: a PAT or OAuth access token is bound to exactly one workspace at
     issuance -- only a session-cookie actor is built from the user's default
-    workspace (backend/policy/auth.py `_default_workspace_access`).
+    workspace (``request_actor._default_workspace_access``).
     Workspace-scoped REST routes must not let a session's default role, or a
     token bound to a DIFFERENT workspace, leak into downstream services.
     OAuth authority is further narrowed to the target workspace's live

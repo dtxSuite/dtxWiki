@@ -5,13 +5,15 @@ from uuid import UUID
 
 from pydantic import BeforeValidator, WithJsonSchema
 
-from backend.services.context_links import MCP_PAGE_INPUT_PATTERN
-from backend.services.index_refs import looks_like_index_ref, parse_index_ref
+from backend.domain.context_locators import (
+    MCP_PAGE_INPUT_PATTERN,
+    parse_page_input,
+    parse_workspace_navigation_reference,
+)
+from backend.domain.index_refs import looks_like_index_ref, parse_index_ref
 
 
 def validate_page_input(value: object) -> UUID | str:
-    from backend.services.context_links import parse_page_input
-
     if not isinstance(value, (str, UUID)):
         raise ValueError("Expected a page UUID or /p/ page link")
     if isinstance(value, str) and len(value) > 512:
@@ -54,11 +56,7 @@ def validate_read_concept_path_input(value: object) -> str:
                 "dtxwiki://index/library/<id> refs; pass folder refs to get_index.node."
             )
     elif raw.startswith("/workspaces/"):
-        from backend.services.context_link_targets import (
-            _parse_workspace_navigation_reference,
-        )
-
-        parsed = _parse_workspace_navigation_reference(raw)
+        parsed = parse_workspace_navigation_reference(raw)
         if parsed is None or parsed[:2] != ("library", "item"):
             raise ValueError("Expected a canonical Library item URL")
     else:

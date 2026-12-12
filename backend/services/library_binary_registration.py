@@ -19,6 +19,7 @@ from backend.media.domain import BlobReference
 from backend.models.base import utc_now
 from backend.models.library import LibraryItem, LibraryItemVersion
 from backend.models.workspace import Workspace
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.repositories.media_blob_reference import (
     BlobReferenceOwnerKind,
     SqlAlchemyBlobReferenceLedger,
@@ -29,7 +30,6 @@ from backend.services.conversion_orchestrator import (
     ScheduledConversion,
     get_or_create_library_blob,
 )
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.library_ingest import AcceptedLibraryUpload
 from backend.services.library_service import library_item_for_version_insert_statement
 from backend.services.okf import EXCLUDED_LIBRARY_LIFECYCLE_STATUSES

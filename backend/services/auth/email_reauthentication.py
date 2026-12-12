@@ -12,13 +12,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from backend.models.auth_verification import EmailReauthenticationChallenge
 from backend.models.user import User
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services import server_admin_service
 from backend.services.auth.login_transactions import AuthFlowError, digest
 from backend.services.auth.reauthentication_policy import (
     ReauthenticationPolicy,
     VerificationScope,
 )
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.mail_delivery import EmailDeliveryService
 from backend.services.session_service import (
     RecentReauthenticationResult,

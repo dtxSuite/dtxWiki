@@ -20,6 +20,7 @@ from backend.context_versions.domain import (
 )
 from backend.context_versions.history import HistoryGraph
 from backend.context_versions.merge import prefer_ours, result_hash
+from backend.domain.context_close_reasons import CLOSE_REASON_MERGED
 from backend.models.base import utc_now
 from backend.models.change import ChangeOperation, ChangeSet
 from backend.models.context import (
@@ -34,7 +35,6 @@ from backend.repositories.workspace_scoped import (
     get_in_workspace,
     select_in_workspace,
 )
-from backend.services.context_version_refs import context_version_ref
 from backend.services.document_references import ReferenceLimitError
 from backend.services.read_errors import (
     ReadNotFoundError,
@@ -43,6 +43,7 @@ from backend.services.read_errors import (
 )
 from backend.utils.block_identity import compute_block_map_with_ids
 from backend.utils.content_hash import content_hash
+from backend.utils.context_version_refs import context_version_ref
 from backend.utils.uuid import parse_uuid_or_none
 
 
@@ -849,7 +850,7 @@ class BringInPlan:
 
 def _bring_in_review_state(session, page, source, destination, *, lock):
     from backend.models.review import ReviewDecision, ReviewItem
-    from backend.services.context_review_disposition import (
+    from backend.repositories.context_review_disposition import (
         select_context_version_reviews,
     )
 
@@ -1437,7 +1438,6 @@ def materialize_publication(
     self_origins,
 ):
     from backend.services.context_lifecycle import (
-        CLOSE_REASON_MERGED,
         record_context_decision,
     )
 

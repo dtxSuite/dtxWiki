@@ -20,8 +20,8 @@ from backend.models.library import (
     LibraryRun,
     LibraryRunConversionDetail,
 )
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.audit_service import AuditService
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.job_queue import JobQueueService
 from backend.services.library_storage import LibraryStorageError, read_text_ref
 from backend.services.okf import EXCLUDED_LIBRARY_LIFECYCLE_STATUSES

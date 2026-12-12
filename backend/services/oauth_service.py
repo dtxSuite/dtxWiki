@@ -50,6 +50,7 @@ from backend.domain.oauth_input import (
     validate_scope_input,
     validate_supported_metadata,
 )
+from backend.domain.oauth_policy import REFRESH_REFUSAL_REASONS
 from backend.models.base import utc_now
 from backend.models.oauth import (
     OAuthAccessTokenJti,
@@ -65,6 +66,7 @@ from backend.policy.workspace_resolution import (
     WorkspaceAmbiguityError,
     resolve_workspace_for_actor,
 )
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.audit_service import AuditService
 from backend.services.credential_hashing import CredentialHasher
 from backend.services.credential_replica_service import (
@@ -72,7 +74,6 @@ from backend.services.credential_replica_service import (
     register_fan_out,
     resolve_oauth_replica_credential_id,
 )
-from backend.services.db_write_intent import acquire_write_intent
 from backend.services.mcp_credential_health import (
     CredentialHealth,
     binding_key_for_client,
@@ -142,16 +143,6 @@ _TOKEN_CLIENT_BUCKET: dict[str, list[float]] = {}
 _OAUTH_REFRESH_LOCK = threading.RLock()
 TOKEN_RATE_LIMIT_PER_IP = 120  # requests per minute
 TOKEN_RATE_LIMIT_PER_CLIENT = 60  # requests per minute
-REFRESH_REFUSAL_REASONS = frozenset(
-    {
-        "expired",
-        "revoked",
-        "rotated_reuse",
-        "client_mismatch",
-        "consent_missing",
-        "user_inactive",
-    }
-)
 _REFRESH_REFUSALS_REVOKING_FAMILY = frozenset(
     {
         "revoked",
@@ -394,9 +385,9 @@ class OAuthTokenResult:
 @dataclass(frozen=True)
 class OAuthAccessTokenActor:
     """P10.3 T3: no ``workspace_id`` -- the access JWT no longer carries one
-    (D-01v2/D-01v3-d). ``backend.policy.auth._authenticate_oauth_token`` reads
-    the credential's live allowed-workspace set from ``oauth_consents``
-    instead (``removed_at IS NULL``), not from this actor.
+    (D-01v2/D-01v3-d). The credential's live allowed-workspace set comes from
+    ``oauth_consents`` (``removed_at IS NULL``) in
+    ``backend.services.auth.request_actor._authenticate_oauth_token``.
     """
 
     user: AuthenticatedUser
@@ -3359,10 +3350,10 @@ class OAuthService:
             raise InvalidOAuthGrantError("access token is revoked")
         user_id = UUID(str(payload["sub"]))
         # P10.3 T3 (D-01v2/D-01v3-d): no mandatory workspace claim any more --
-        # _issue_tokens stopped minting one. The credential's live
-        # allowed-workspace set is read from oauth_consents
-        # (removed_at IS NULL) by backend.policy.auth._authenticate_oauth_token
-        # instead, per request, not embedded in the token.
+        # _issue_tokens stopped minting one. The request actor authenticator
+        # reads the credential's live allowed-workspace set from oauth_consents
+        # (removed_at IS NULL) on every request. See _authenticate_oauth_token
+        # in backend/services/auth/request_actor.py.
         with self.session_factory() as session:
             user = session.get(User, user_id)
             if user is None or user.status != "active":

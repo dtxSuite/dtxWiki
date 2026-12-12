@@ -5,10 +5,12 @@ from sqlalchemy.orm import Session
 
 from backend.context_versions.application import ContextVersionWriter
 from backend.context_versions.domain import (
-    ContentDescriptor,
     ContentPayload,
     ContextVersionStorageError,
     SnapshotRecord,
+)
+from backend.domain.read_errors import (
+    ContextStorageServiceError as ContextStorageServiceError,
 )
 from backend.models.context import ContextPage, ContextPageVersion, ContextVersionParent
 from backend.models.workspace import Workspace
@@ -17,13 +19,6 @@ from backend.repositories.workspace_scoped import (
     select_in_workspace,
     select_projection_in_workspace,
 )
-from backend.services.read_errors import ReadServiceError
-
-
-class ContextStorageServiceError(ReadServiceError):
-    def __init__(self, code: str) -> None:
-        self.error_code = code
-        super().__init__("Context version storage operation failed")
 
 
 def resolve_writer(
@@ -35,15 +30,6 @@ def resolve_writer(
     if resolved is None:
         raise ContextStorageServiceError("context_repository_unavailable")
     return resolved
-
-
-def descriptor_for(version: ContextPageVersion) -> ContentDescriptor:
-    return ContentDescriptor(
-        content_format=version.content_format,
-        format_version=version.format_version,
-        media_type=version.media_type,
-        encoding=version.encoding,
-    )
 
 
 def ordered_parent_version_ids(session: Session, version: ContextPageVersion) -> tuple:
@@ -100,7 +86,7 @@ def freeze_context_version(
             workspace_id=page.workspace_id,
             page_id=page.id,
             commit_oid=prepared.commit_oid,
-            descriptor=descriptor_for(version),
+            descriptor=version.content_descriptor(),
         )
         is not None
     ):
@@ -138,7 +124,7 @@ def prepare_publication(
             created_at=version.created_at,
             payload=ContentPayload(
                 data=version.body_md.encode("utf-8"),
-                descriptor=descriptor_for(version),
+                descriptor=version.content_descriptor(),
                 block_map=version.block_map,
             ),
             parents=parents,
@@ -187,19 +173,19 @@ def _align_database_bodies(session, page, commit_oid, reader) -> None:
         workspace_id=page.workspace_id,
         page_id=page.id,
         commit_oid=commit_oid,
-        descriptor=descriptor_for(current),
+        descriptor=current.content_descriptor(),
     )
     if len(data) != current.content_byte_size or (
         current._body_md is not None and data != current._body_md.encode("utf-8")
     ):
         raise ContextStorageServiceError("context_snapshot_invalid")
     if current._body_md is None:
-        current.body_md = codec_for(descriptor_for(current)).decode(data)
+        current.body_md = codec_for(current.content_descriptor()).decode(data)
     archived_map = reader.read_block_map(
         workspace_id=page.workspace_id,
         page_id=page.id,
         commit_oid=commit_oid,
-        descriptor=descriptor_for(current),
+        descriptor=current.content_descriptor(),
     )
     if archived_map is not None:
         if current._block_map is not None and current._block_map != archived_map:
@@ -228,7 +214,7 @@ def _align_database_bodies(session, page, commit_oid, reader) -> None:
                 workspace_id=page.workspace_id,
                 page_id=page.id,
                 commit_oid=version.commit_oid,
-                descriptor=descriptor_for(version),
+                descriptor=version.content_descriptor(),
             )
             if data != stored.encode("utf-8") or len(data) != version.content_byte_size:
                 raise ContextStorageServiceError("context_snapshot_invalid")
@@ -236,7 +222,7 @@ def _align_database_bodies(session, page, commit_oid, reader) -> None:
             workspace_id=page.workspace_id,
             page_id=page.id,
             commit_oid=version.commit_oid,
-            descriptor=descriptor_for(version),
+            descriptor=version.content_descriptor(),
         )
         if archived_map is not None and (
             version._block_map is not None and version._block_map != archived_map
@@ -287,7 +273,7 @@ def _verify_workspace(session: Session, store, workspace_id) -> int:
                 page_id=version.page_id,
                 version_id=version.id,
                 commit_oid=version.commit_oid,
-                descriptor=descriptor_for(version),
+                descriptor=version.content_descriptor(),
             )
         except ContextVersionStorageError as exc:
             raise ContextStorageServiceError(exc.code) from exc
@@ -296,7 +282,7 @@ def _verify_workspace(session: Session, store, workspace_id) -> int:
                 workspace_id=workspace_id,
                 page_id=version.page_id,
                 commit_oid=version.commit_oid,
-                descriptor=descriptor_for(version),
+                descriptor=version.content_descriptor(),
             )
         except ContextVersionStorageError as exc:
             raise ContextStorageServiceError(exc.code) from exc
@@ -323,7 +309,7 @@ def _verify_workspace(session: Session, store, workspace_id) -> int:
             from backend.utils.content_hash import content_hash
 
             valid = (
-                content_hash(codec_for(descriptor_for(version)).decode(data))
+                content_hash(codec_for(version.content_descriptor()).decode(data))
                 == version.content_hash
             )
         if not valid:

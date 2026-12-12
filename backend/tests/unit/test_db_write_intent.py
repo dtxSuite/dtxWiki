@@ -8,8 +8,8 @@ from sqlalchemy import func, select
 from backend.app.db import make_engine, make_session_factory
 from backend.models.base import Base
 from backend.models.workspace import Workspace
+from backend.repositories.db_write_intent import acquire_write_intent
 from backend.services.db_read_snapshot import acquire_consistent_read_snapshot
-from backend.services.db_write_intent import acquire_write_intent
 
 
 def test_sqlite_write_intent_works_with_create_all_database_and_serializes_writers(

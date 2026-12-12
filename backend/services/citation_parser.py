@@ -4,9 +4,9 @@ import hashlib
 import re
 from bisect import bisect_right
 
-from backend.context_media.domain.markdown_media import _is_escaped, _rendered_page_body
 from backend.domain.document_reference import CitationOccurrence
 from backend.domain.input_policy import InputPolicyError
+from backend.domain.rendered_markdown import is_markdown_escaped, rendered_page_body
 from backend.services.context_links import _plain_text_nodes, extract_links
 from backend.services.read_errors import ReadValidationError
 from backend.utils.request_markdown_memo import memoize_markdown_analysis
@@ -60,9 +60,11 @@ def incomplete_inline_citations(body: str) -> tuple[CitationOccurrence, ...]:
 def _scan_inline_citations(
     body: str,
 ) -> tuple[tuple[CitationOccurrence, ...], tuple[CitationOccurrence, ...]]:
-    rendered, offset = _rendered_page_body(body)
+    rendered, offset = rendered_page_body(body)
     candidates = [
-        m for m in _MARKER.finditer(rendered) if not _is_escaped(rendered, m.start())
+        marker
+        for marker in _MARKER.finditer(rendered)
+        if not is_markdown_escaped(rendered, marker.start())
     ]
     if not candidates:
         return (), ()

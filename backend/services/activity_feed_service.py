@@ -27,6 +27,7 @@ from backend.models.job import Job
 from backend.models.mcp_trace import MCPToolCall
 from backend.models.review import ReviewItem
 from backend.policy.auth import ActorContext
+from backend.repositories.actor_display import DeferredIdentityLabels
 from backend.repositories.workspace_scoped import select_in_workspace
 from backend.schemas.activity import (
     ActivityFeedData,
@@ -54,7 +55,6 @@ from backend.services.workspace_urls import (
     library_item_url,
     review_item_url,
 )
-from backend.utils.actor_display import DeferredIdentityLabels
 
 _BATCH_SIZE = 50
 # Filters run after the visible ledger is merged (they must not move group

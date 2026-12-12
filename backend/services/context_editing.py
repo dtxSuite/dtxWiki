@@ -40,7 +40,6 @@ from backend.services.lint.autofix import (
     MarkdownBlockKind,
     MarkdownLineAnalysis,
     safe_analyze_markdown,
-    table_row_semantic_key,
 )
 from backend.services.text_matching import (
     MAX_REPORTED_CANDIDATES,
@@ -72,6 +71,7 @@ from backend.utils.markdown_parser import (
     parse_markdown,
     split_raw_lines,
 )
+from backend.utils.markdown_table import table_row_semantic_key
 
 
 class ContextEditError(ValueError):

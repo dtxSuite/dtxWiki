@@ -25,6 +25,7 @@ from backend.models.change import ChangeOperation
 from backend.models.context import ContextPageVersion
 from backend.models.review import ReviewItem
 from backend.policy.auth import ActorContext
+from backend.repositories.db_write_intent import acquire_workspace_write_intent
 from backend.repositories.workspace_scoped import (
     select_in_workspace,
     select_in_workspace_by_ids,
@@ -39,11 +40,6 @@ from backend.schemas.context_write import (
     ReviewSelectionPayload,
     ReviewSelectionRequest,
 )
-from backend.services.context_version_refs import (
-    CONTEXT_VERSION_REF_PREFIX,
-    written_context_version_id,
-)
-from backend.services.db_write_intent import acquire_workspace_write_intent
 from backend.services.read_errors import ReadServiceError, ReadValidationError
 from backend.services.review_approval import ReviewApprovalPreflight
 from backend.services.review_service import (
@@ -51,6 +47,10 @@ from backend.services.review_service import (
     _expand_review_statuses,
     _parse_csv_filter,
     _targets_context_page,
+)
+from backend.utils.context_version_refs import (
+    CONTEXT_VERSION_REF_PREFIX,
+    written_context_version_id,
 )
 
 if TYPE_CHECKING:

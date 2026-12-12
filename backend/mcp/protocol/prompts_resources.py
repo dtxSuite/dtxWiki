@@ -12,6 +12,7 @@ from mcp.types import INVALID_PARAMS, ErrorData
 from pydantic import AnyUrl
 
 from backend.app.container import DatabaseProvider, ToolCallContext
+from backend.domain.index_refs import looks_like_index_ref
 from backend.mcp.protocol.lifecycle import (
     enforce_actor_mcp_surface_lifecycle,
     enforce_mcp_surface_lifecycle,
@@ -38,7 +39,6 @@ from backend.policy.trust_boundaries import (
 from backend.services import mcp_surface_service as surface
 from backend.services import okf
 from backend.services.entity_ref import parse_context_resource_uri
-from backend.services.index_refs import looks_like_index_ref
 from backend.services.mcp_surface_service import McpSurfaceNotFoundError
 from backend.services.workspace_read import WorkspaceReadService
 from backend.spi.tool_presentation import MCP_IMAGE_UPLOAD_GUIDANCE
