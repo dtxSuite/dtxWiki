@@ -370,11 +370,10 @@ export async function uploadLibraryFile(
 }
 
 /**
- * P10.2: adds a new version onto an EXISTING item -- the explicit
- * `POST .../items/{item_id}/versions` command (backend/api/read.py), never a
- * filename-derived upsert. Identical bytes already on this item are reused
- * (200 from the server); new bytes become a new version (201) and the
- * server sets it as the item's `current_version`.
+ * P10.2: Adds a version to an existing item by ID using
+ * `POST .../items/{item_id}/versions`. Identical bytes on this item are reused
+ * (200 from the server). New bytes become a new version (201), which the
+ * server sets as the item's `current_version`.
  */
 export async function addLibraryItemVersion(
   workspaceId: string,

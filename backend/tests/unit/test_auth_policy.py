@@ -200,7 +200,9 @@ def test_sensitive_agent_page_gate_denies_a_workspace_the_token_is_not_bound_to(
     owner-role row for B, because its own claim never named B."""
     from uuid import uuid4
 
-    from backend.api.read import _require_sensitive_agent_page_access
+    from backend.api.workspace_routes.agent_pages import (
+        _require_sensitive_agent_page_access,
+    )
     from backend.policy.rbac import WorkspaceAccess
     from backend.services.read_errors import RejectedByPolicyError
 
@@ -225,7 +227,9 @@ def test_sensitive_agent_page_gate_scopes_to_the_path_workspace():
     """
     from uuid import uuid4
 
-    from backend.api.read import _require_sensitive_agent_page_access
+    from backend.api.workspace_routes.agent_pages import (
+        _require_sensitive_agent_page_access,
+    )
     from backend.policy.rbac import WorkspaceAccess
     from backend.services.read_errors import RejectedByPolicyError
 

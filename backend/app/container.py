@@ -291,11 +291,10 @@ class PurgeableBlobStore(Protocol):
     The workspace row and its content were already gone by then, so the
     failure mode was a permanent, silent byte leak, not a rejected request.
 
-    This repo has no mypy/pyright gate, so declaring the Protocol alone
-    catches nothing at runtime -- ``isinstance(store, PurgeableBlobStore)`` at
-    the call site (``read.py``'s ``delete_workspace``, before anything is
-    deleted) is what actually enforces it, rejecting with 503
-    ``purge_unavailable`` instead of leaking bytes.
+    The ``delete_workspace`` route calls ``WorkspaceContentStorage.prepare``
+    before SQL deletion. The service checks that the store's ``purge_workspace``
+    and the required repository methods are callable. The route returns HTTP
+    503 with ``purge_unavailable`` if the service finds a missing capability.
     """
 
     def purge_workspace(self, workspace_id: UUID) -> list[str]: ...

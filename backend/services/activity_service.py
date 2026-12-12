@@ -148,7 +148,7 @@ class ActivityService:
         pass a :class:`DeferredIdentityLabels`, and the human labels come back
         as ``"Human editor"`` placeholders for the caller to fill in with
         ``deferred_identity.apply(identity_session)`` AFTER this session is
-        closed. ``backend/api/read.py``'s two Activity routes do exactly that.
+        closed. The workspace and page Activity lists use that ordering.
 
         Omitting it keeps the older single-session shape, which resolves
         ``users`` on ``session``. That is correct only while the control and

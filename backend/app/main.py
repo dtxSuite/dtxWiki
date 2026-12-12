@@ -54,10 +54,10 @@ from backend.api.middleware.workspace_graph_compression import (
 )
 from backend.api.oauth import router as oauth_router
 from backend.api.public import router as public_router
-from backend.api.read import router as read_router
 from backend.api.users import router as users_router
 from backend.api.workspace_access import router as workspace_access_router
 from backend.api.workspace_members import router as workspace_members_router
+from backend.api.workspace_routes.routers import ROUTERS as workspace_routers
 from backend.app.bootstrap import bootstrap
 from backend.app.container import (
     AppContainer,
@@ -408,7 +408,8 @@ def create_app(
         include_shared_router(app, llms_txt_router)
     include_shared_router(app, library_preview_router, prefix="/api/v1")
     include_shared_router(app, library_semantic_router, prefix="/api/v1")
-    include_shared_router(app, read_router, prefix="/api/v1")
+    for router in workspace_routers:
+        include_shared_router(app, router, prefix="/api/v1")
     include_shared_router(app, ask_stream_router, prefix="/api/v1")
     include_shared_router(app, mcp_apps_router, prefix="/api/v1")
     include_shared_router(app, graph_router, prefix="/api/v1")

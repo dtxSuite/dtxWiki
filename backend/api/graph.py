@@ -13,7 +13,7 @@ from backend.api.deps import (
     read_service_error_response,
     workspace_labs_feature_enabled,
 )
-from backend.api.read import REST_ERROR_RESPONSES
+from backend.api.rest_responses import REST_ERROR_RESPONSES
 from backend.schemas.graph import (
     GraphCitationEvidenceRequest,
     GraphCitationEvidenceResponse,

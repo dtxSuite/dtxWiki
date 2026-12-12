@@ -131,7 +131,7 @@ def test_lint_format_is_editor_gated_on_both_auth_layers():
     # I15 #4: /lint/format auth is split across two layers (bearer scope registry
     # + the read router's session role check). Pin BOTH so a future change can't
     # silently turn the stateless formatter into a viewer-writable route.
-    from backend.api.read import required_role_for_request
+    from backend.api.workspace_routes.common import required_role_for_request
 
     fmt = ("POST", "/api/v1/workspaces/{workspace_id}/lint/format")
     assert REST_REQUIRED_SCOPES[fmt] == ("draft-write",)  # bearer scope floor

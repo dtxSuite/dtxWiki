@@ -289,7 +289,7 @@ def _check_scope(
         # D-01v2: a PAT/OAuth token carries a SET of allowed workspaces
         # (``token_workspace_ids``), read live at authentication time. A
         # workspace this particular call is targeting (see
-        # backend.api.read._require_sensitive_agent_page_access) that is
+        # workspace_routes.agent_pages._require_sensitive_agent_page_access) that is
         # outside that set is denied outright -- a broad scope string on the
         # token never lets it reach a workspace the set does not name.
         raise PermissionError(

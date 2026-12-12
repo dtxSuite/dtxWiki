@@ -19,7 +19,9 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from backend.api.middleware.request_body_limit import AUTH_REQUEST_BODY_LIMIT_BYTES
-from backend.api.read import LIBRARY_UPLOAD_MULTIPART_OVERHEAD_BYTES
+from backend.api.workspace_routes.library_upload import (
+    LIBRARY_UPLOAD_MULTIPART_OVERHEAD_BYTES,
+)
 from backend.app.main import create_app
 from backend.app.settings import Settings
 from backend.context_media.domain.policy import CONTEXT_MEDIA_UPLOAD_POLICY

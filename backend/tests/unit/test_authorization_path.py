@@ -18,7 +18,7 @@ from starlette.datastructures import URL
 from starlette.requests import Request
 
 from backend.api.oauth import next_url_from_request
-from backend.api.read import required_role_for_request
+from backend.api.workspace_routes.common import required_role_for_request
 from backend.policy.rest_scopes import _request_route_path
 
 WORKSPACE_ID = uuid4()

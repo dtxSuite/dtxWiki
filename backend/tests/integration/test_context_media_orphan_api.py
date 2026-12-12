@@ -15,8 +15,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from backend.api import admin as admin_api
-from backend.api import read as read_api
 from backend.api.deps import WorkspaceAdminAccessDep
+from backend.api.workspace_routes.context_media import (
+    list_workspace_context_media_orphans,
+)
 from backend.app.main import create_app
 from backend.app.settings import Settings
 from backend.context_media.adapters.sqlalchemy import SqlAlchemyContextMediaRepository
@@ -236,7 +238,7 @@ def test_workspace_orphan_listing_hides_from_outsider(page_service):
     # endpoint's own membership dependency, not only the router's 404 for an
     # unresolvable workspace slug, so this test cannot pass merely because
     # the inner guard was silently removed.
-    signature = inspect.signature(read_api.list_workspace_context_media_orphans)
+    signature = inspect.signature(list_workspace_context_media_orphans)
     assert any(
         parameter.annotation is WorkspaceAdminAccessDep
         for parameter in signature.parameters.values()

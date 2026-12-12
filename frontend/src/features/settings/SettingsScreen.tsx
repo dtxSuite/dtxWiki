@@ -10489,9 +10489,7 @@ function settingsSectionFromParam(section: string): SettingsRoute | null {
   ) {
     return { section, tab: null };
   }
-  // The five policy surfaces keep their ids as aliases, so every link ever
-  // shared -- including backend/api/read.py's LIBRARY_UPLOAD_SETTINGS_LINK --
-  // still lands on the right tab.
+  // Keep the original policy section IDs as aliases for existing links.
   const policyTab = policyTabFromParam(section);
   if (policyTab) {
     return { section: "policies", tab: policyTab };
