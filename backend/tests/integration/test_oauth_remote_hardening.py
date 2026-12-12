@@ -1839,7 +1839,7 @@ def test_membership_loss_revokes_workspace_access_but_keeps_other_workspace_live
     all any more (section 2.3) -- a refresh token is a (user, client) fact,
     not a (user, client, workspace) one, so refresh-token-level revocation
     can no longer express "only this workspace". Workspace isolation moved to
-    REQUEST TIME instead: ``backend.policy.auth._authenticate_oauth_token``
+    REQUEST TIME instead: ``request_actor._authenticate_oauth_token``
     reads the credential's live allowed-workspace set from ``oauth_consents``
     (``removed_at IS NULL``) on every request, and
     ``trust_boundaries.actor_with_target_workspace_scope`` denies any target

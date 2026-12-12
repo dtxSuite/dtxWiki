@@ -385,9 +385,9 @@ class OAuthTokenResult:
 @dataclass(frozen=True)
 class OAuthAccessTokenActor:
     """P10.3 T3: no ``workspace_id`` -- the access JWT no longer carries one
-    (D-01v2/D-01v3-d). ``backend.policy.auth._authenticate_oauth_token`` reads
-    the credential's live allowed-workspace set from ``oauth_consents``
-    instead (``removed_at IS NULL``), not from this actor.
+    (D-01v2/D-01v3-d). The credential's live allowed-workspace set comes from
+    ``oauth_consents`` (``removed_at IS NULL``) in
+    ``backend.services.auth.request_actor._authenticate_oauth_token``.
     """
 
     user: AuthenticatedUser
@@ -3350,10 +3350,10 @@ class OAuthService:
             raise InvalidOAuthGrantError("access token is revoked")
         user_id = UUID(str(payload["sub"]))
         # P10.3 T3 (D-01v2/D-01v3-d): no mandatory workspace claim any more --
-        # _issue_tokens stopped minting one. The credential's live
-        # allowed-workspace set is read from oauth_consents
-        # (removed_at IS NULL) by backend.policy.auth._authenticate_oauth_token
-        # instead, per request, not embedded in the token.
+        # _issue_tokens stopped minting one. The request actor authenticator
+        # reads the credential's live allowed-workspace set from oauth_consents
+        # (removed_at IS NULL) on every request. See _authenticate_oauth_token
+        # in backend/services/auth/request_actor.py.
         with self.session_factory() as session:
             user = session.get(User, user_id)
             if user is None or user.status != "active":

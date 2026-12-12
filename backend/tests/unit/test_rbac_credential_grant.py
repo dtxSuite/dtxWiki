@@ -111,8 +111,9 @@ class _FailingWorkspacePlaneDatabaseProvider(DatabaseProvider):
 def test_pat_expansion_then_immediate_request_succeeds(session_factory):
     """R11 "생성 후 -> 허용" (PAT half) + the credential_id identity-space
     claim: create_token's real fan-out (T4.5, already wired) must leave a
-    replica whose credential_id the REAL authenticated actor's token_id
-    (backend.policy.auth._authenticate_api_token) actually matches."""
+    replica whose credential_id matches the actor's token_id from
+    ``request_actor._authenticate_api_token``.
+    """
 
     provider = _stamped_provider(session_factory)
     token_service = ApiTokenService(

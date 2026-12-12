@@ -21,8 +21,8 @@ function sourceIdentity() {
   for (const name of [
     "backend/app/runtime.py", "backend/app/runtime_init.py", "backend/app/runtime_protocol.py",
     "backend/app/runtime_resources.py", "backend/app/runtime_credentials.py", "backend/app/bootstrap.py",
-    "backend/app/process_tree.py", "backend/services/ops/runtime_lock.py", "backend/worker/managed.py",
-    "backend/worker/entry.py", "desktop/engine_entry.py", "desktop/src/engine.cjs",
+    "backend/app/process_tree.py", "backend/services/ops/runtime_lock.py", "backend/utils/file_lock.py",
+    "backend/worker/managed.py", "backend/worker/entry.py", "desktop/engine_entry.py", "desktop/src/engine.cjs",
     "desktop/tests/blocked-engine.integration.cjs",
   ]) {
     digest.update(name + "\0");

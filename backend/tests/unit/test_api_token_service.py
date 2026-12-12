@@ -870,10 +870,9 @@ def test_authentication_reloads_live_workspace_membership_and_role(
     and its allowed-workspace SET -- it no longer confirms a role for any one
     workspace up front (that would be stale the moment membership changes
     mid-lifetime). Role/membership are resolved live, per request, by
-    ``actor_with_target_workspace_scope`` -- this test exercises that real
-    two-step production flow (``policy.auth._authenticate_api_token`` wires
-    them together the same way) rather than asserting on ``authenticate_token``
-    alone.
+    ``actor_with_target_workspace_scope``. This test mirrors how
+    ``request_actor._authenticate_api_token`` builds the actor from
+    ``authenticate_token`` and exercises target scoping with that actor.
     """
 
     issued = token_service.create_token(

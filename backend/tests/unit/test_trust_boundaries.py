@@ -73,11 +73,9 @@ def test_matrix_all_cells(session_factory, token_kind, scopes, role, action, all
             user.id,
             token_kind=token_kind,
             scopes=scopes,
-            # D-01: a real api_token/oauth_jwt actor's workspace_id IS the
-            # token's one bound workspace (see backend/policy/auth.py
-            # _actor_from_user call sites) -- token_workspace_ids mirrors it
-            # as a singleton. Only a session-cookie actor legitimately
-            # carries no token workspace claim at all.
+            # Exercise access checks with an already-scoped bearer actor and a
+            # single allowed workspace. A session actor has no token-level
+            # workspace restriction.
             workspace_id=(
                 workspace.id if token_kind in {"oauth_jwt", "api_token"} else None
             ),

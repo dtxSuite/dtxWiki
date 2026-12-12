@@ -332,15 +332,9 @@ def test_oauth_discovery_lists_cannot_bypass_disabled_nondefault_binding(
         actor_id=str(user_id),
         scopes=("mcp:read",),
         user_id=user_id,
-        # D-01: workspace_id mirrors the token's own singular claim -- this
-        # is the shape HTTP OAuth authentication now always produces
-        # (backend/policy/auth.py _authenticate_oauth_token). The prior
-        # "workspace_id = user's unrelated default membership" shape this
-        # test used to construct is exactly the auth.py bug D-01 fixes, and
-        # is no longer reachable: it was accidentally short-circuiting this
-        # test on a token_workspace_denied mismatch BEFORE the call ever
-        # reached evaluate_mcp_client_runtime's disabled-binding check below,
-        # which is the actual mechanism this test exists to guard.
+        # Use the token's consented workspace as the resolved target so listing
+        # reaches the disabled-binding check. Request authentication reads the
+        # allowed set and leaves target scoping to the caller.
         workspace_id=token_workspace_id,
         workspace_role="owner",
         role="owner",
