@@ -218,6 +218,7 @@ def test_builtin_registry_and_container_module_injection_preserve_publication_fl
     builtin = LintRegistry.builtin()
     assert builtin is not LintRegistry.builtin()
     assert builtin.rule_ids() == {
+        "md.frontmatter_yaml",
         "md.heading_hierarchy",
         "md.code_fence_balance",
         "md.table_wellformed",
@@ -305,6 +306,7 @@ def test_builtin_registry_and_container_module_injection_preserve_publication_fl
     }
     assert extra.rule_id not in {rule.rule_id for rule in registry.enabled(policy)}
     assert {rule.rule_id for rule in registry.rules_for(LintStage.READ, policy)} == {
+        "md.frontmatter_yaml",
         "md.heading_hierarchy",
         "md.code_fence_balance",
         "md.table_wellformed",

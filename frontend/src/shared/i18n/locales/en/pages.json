@@ -210,48 +210,7 @@
     "keyboardShortcutsTitle": "Keyboard shortcuts (?)",
     "managePageMedia": "Manage page media",
     "pageType": "Page type",
-    "pageTypes": {
-      "overview": {
-        "label": "Overview",
-        "description": "A high-level summary of a topic or area."
-      },
-      "source": {
-        "label": "Source",
-        "description": "Notes and extracted summaries from a specific source."
-      },
-      "entity": {
-        "label": "Entity",
-        "description": "A profile of a named entity such as a person, organization, or product."
-      },
-      "concept": {
-        "label": "Concept",
-        "description": "An explanation of a single concept."
-      },
-      "synthesis": {
-        "label": "Synthesis",
-        "description": "A combined account built from multiple sources."
-      },
-      "comparison": {
-        "label": "Comparison",
-        "description": "A comparison of multiple subjects or options."
-      },
-      "decision": {
-        "label": "Decision",
-        "description": "A record of a decision, its rationale, and its outcome."
-      },
-      "contradiction": {
-        "label": "Contradiction",
-        "description": "A record of conflicting claims and evidence."
-      },
-      "query": {
-        "label": "Query",
-        "description": "A saved research question or search task."
-      },
-      "guide": {
-        "label": "Guide",
-        "description": "Procedures or instructions for a person or agent to follow."
-      }
-    },
+    "pageTypeHint": "Any name for this kind of document. Left empty, it is saved as “document”.",
     "discardChanges": "Leave this editor? Your changes are saved as a draft but are not yet visible to readers.",
     "discardUnsavedChanges": "Leave this editor? Some changes have not finished saving. If you leave now, they may not be saved.",
     "discardPendingUploads": "Leave this editor? Unresolved uploads and unsaved edits cannot be recovered and will be lost.",
@@ -470,7 +429,8 @@
     "discardUnsavedChangesAction": "Discard changes",
     "restartedClosedDraft": "Started a new draft with the earlier draft's content and your unsaved changes.",
     "combinedActionRetry": "The earlier draft was combined. Check the destination draft, then try the action again.",
-    "publishHeldShared": "Saved into the shared draft others are editing. Check the combined content, then publish again."
+    "publishHeldShared": "Saved into the shared draft others are editing. Check the combined content, then publish again.",
+    "headerEditFailed": "This property cannot be changed here. Edit it as YAML."
   },
   "blocks": {
     "groups": {
@@ -724,5 +684,34 @@
     "selectPrompt": "Choose a document from the list.",
     "alreadyCited": "Cited [{{number}}]",
     "addressMatch": "Address match"
+  },
+  "properties": {
+    "title": "Properties",
+    "count": "{{count}}",
+    "unreadable": "The page's properties cannot be read. Check line {{line}} of the properties.",
+    "viewLabel": "How to edit properties",
+    "viewFields": "Fields",
+    "description": "Description",
+    "other": "Other properties",
+    "otherHint": "Add any property under a name you choose.",
+    "name": "Name",
+    "value": "Value",
+    "add": "Add",
+    "cancel": "Cancel",
+    "addProperty": "Add property",
+    "nameTaken": "The name “{{name}}” is already used.",
+    "remove": "Remove {{name}}",
+    "edit": "Edit",
+    "collapse": "Collapse",
+    "listCount": "List of {{count}}",
+    "fieldCount": "Fields: {{count}}",
+    "yamlOf": "{{name}} as YAML",
+    "valueUnreadable": "This value cannot be read, so it is not saved yet. Check its YAML.",
+    "yamlLabel": "Saved at the top of the document",
+    "unreadableLine": "Line {{line}} cannot be read.",
+    "duplicateLine": "“{{name}}” on line {{line}} is written twice.",
+    "unreadableHint": "The draft is saved as typed. Fields are unavailable until this is fixed.",
+    "notHeader": "This is not in “name: value” form.",
+    "notHeaderHint": "It is not saved yet. Write each property as “name: value”."
   }
 }

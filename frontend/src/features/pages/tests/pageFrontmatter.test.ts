@@ -1,273 +1,124 @@
-import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+
+import { describe, expect, it } from "vitest";
 
 import {
-  DEFAULT_PAGE_METADATA,
-  normalizeAliasesInput,
-  normalizeTagsInput,
+  editHeader,
+  entryYaml,
+  headerFields,
+  headerProperties,
+  headerText,
+  headerWithFields,
+  headerWithText,
   parsePageDocument,
-  serializePageDocument,
+  readHeader,
+  setHeaderText,
+  setHeaderYaml,
 } from "../pageFrontmatter";
 
-describe("page frontmatter", () => {
-  it("parses editable page metadata and hides frontmatter from the body", () => {
-    const parsed = parsePageDocument([
-      "---",
-      'title: "Release Notes"',
-      "slug: release-notes",
-      'icon: "lucide:rocket"',
-      'cover: "https://example.com/cover.png"',
-      "type: decision",
-      'tags: ["Migration", "infra"]',
-      'aliases: ["Release Plan", "Launch Brief"]',
-      "custom: keep-me",
-      "---",
-      "",
-      "# Release Notes",
-    ].join("\n"));
+const AUTHORED = `---
+# owner note
+type: "BigQuery Table" # kind
+title: >-
+  Gross
+  margin
+tags: # why
+  - a # first
+  # second
+  - 'it''s'
+담당팀: {이름: 플랫폼}
+version: 1.10
+sources:
+  - id: plan
+    title: 'a: b'
+note: |
+  ---
+  kept
+---
 
-    expect(parsed.body).toBe("# Release Notes");
-    expect(parsed.metadata).toMatchObject({
-      icon: "lucide:rocket",
-      tags: ["Migration", "infra"],
-      aliases: ["Release Plan", "Launch Brief"],
-      type: "decision",
-    });
-    expect(parsed.metadata.extraLines).toEqual([
-      'cover: "https://example.com/cover.png"',
-      "custom: keep-me",
+# Body
+`;
+
+describe("page header", () => {
+  it("reads the page's fields and every other property, and saves an unchanged page as written", () => {
+    const { body, header, metadata } = parsePageDocument(AUTHORED);
+    expect(body).toBe("# Body\n");
+    expect(metadata).toEqual({ aliases: [], tags: ["a", "it's"], type: "BigQuery Table" });
+    expect(headerWithFields(header, metadata, "Gross margin") + body).toBe(AUTHORED);
+    expect(headerProperties(header).map((entry) => [entry.key, entry.display])).toEqual([
+      ["담당팀", { fields: [["이름", "플랫폼"]] }],
+      ["version", "1.10"],
+      ["sources", { items: [{ fields: [["id", "plan"], ["title", "a: b"]] }] }],
+      ["note", "---\nkept\n"],
     ]);
   });
 
-  it("serializes metadata as first-byte YAML frontmatter", () => {
-    const markdown = serializePageDocument({
-      body: "# Body",
-      metadata: {
-        ...DEFAULT_PAGE_METADATA,
-        icon: "lucide:book-open",
-        tags: ["migration", "infra"],
-        aliases: ["Release Plan", "Launch Brief"],
-        type: "guide",
-      },
-      slug: "release-notes",
-      title: "Release Notes",
-    });
-
-    expect(markdown).toMatch(/^---\ntitle: "Release Notes"\nslug: release-notes\n/);
-    expect(markdown).toContain('icon: "lucide:book-open"');
-    expect(markdown).not.toContain("\ncover:");
-    expect(markdown).toContain("type: guide");
-    expect(markdown).toContain('tags: ["migration", "infra"]');
-    expect(markdown).toContain('aliases: ["Release Plan", "Launch Brief"]');
-    expect(markdown.endsWith("# Body")).toBe(true);
+  it("writes the same header as the server", () => {
+    const cases: Array<{ document: string; changes: Record<string, string | string[]>; expected: string }> =
+      JSON.parse(readFileSync("../shared/fixtures/header_edits.json", "utf-8"));
+    for (const { document, changes, expected } of cases) {
+      expect(editHeader(parsePageDocument(document).header, changes)).toBe(parsePageDocument(expected).header);
+    }
   });
 
-  it("round-trips Unicode, quotes, commas, and backslashes in metadata strings", () => {
-    const alias = '경로 "C:\\\\docs"';
-    const comma = 'alpha,"beta"\\suffix';
-    const markdown = serializePageDocument({
-      body: "# 본문",
-      metadata: {
-        ...DEFAULT_PAGE_METADATA,
-        aliases: [alias, comma],
-        tags: ["한글태그", "경로\\이름", comma],
-      },
-      slug: "unicode-metadata",
-      title: '한국어 "제목"',
-    });
-
-    const parsed = parsePageDocument(markdown);
-
-    expect(parsed.metadata.tags).toEqual(["한글태그", "경로\\이름", comma]);
-    expect(parsed.metadata.aliases).toEqual([alias, comma]);
+  it("takes every edit in every form of header and keeps the rest and the comments", () => {
+    for (const yaml of [
+      "type: d\ntags: [a, b] # keep\nowner: Kim\nid: 007\n",
+      "{type: d, tags: [a, b], owner: Kim, # keep\n  id: 007}\n",
+      "  type: d\n  tags:\n  - a # keep\n  - b\n  owner: Kim\n  id: 007\n",
+      "type: d\ntags: [ # keep\n  a, b\n]\n? owner\n\n: Kim\nid: 007\n",
+      "type: d\ntags: [a, b]\nowner: &unused >- # keep\n  Kim\nid: 007\n",
+    ]) {
+      const header = `---\n${yaml}---\n`;
+      const edits: Array<[key: string, said: unknown, edited: string | null]> = [
+        ["type", "Metric", editHeader(header, { type: "Metric" })],
+        ["tags", ["a", "c"], editHeader(header, { tags: ["a", "c"] })],
+        ["tags", [], editHeader(header, { tags: [] })],
+        ["description", "one\ntwo", editHeader(header, { description: "one\ntwo" })],
+        ["owner", undefined, editHeader(header, { owner: null })],
+        ["owner", "Lee", setHeaderText(header, "owner", "Lee")],
+      ];
+      for (const [key, said, edited] of edits) {
+        const { entries } = readHeader(headerText(edited ?? ""));
+        expect(entries.find((entry) => entry.key === key)?.value, yaml).toEqual(said);
+        expect(entries.find((entry) => entry.key === "id")?.text, yaml).toBe("007");
+        expect(edited, yaml).toContain("# keep");
+      }
+    }
   });
 
-  it("decodes legacy JSON-escaped Unicode frontmatter scalars", () => {
-    const parsed = parsePageDocument([
-      "---",
-      'tags: ["\\ud55c\\uae00\\ud0dc\\uadf8"]',
-      'aliases: ["\\uacbd\\ub85c\\\\docs"]',
-      "---",
-      "",
-      "# Body",
-    ].join("\n"));
-
-    expect(parsed.metadata.tags).toEqual(["한글태그"]);
-    expect(parsed.metadata.aliases).toEqual(["경로\\docs"]);
+  it("edits one property as YAML", () => {
+    const { header } = parsePageDocument(AUTHORED);
+    const sources = headerProperties(header)[2];
+    expect(entryYaml(header, sources)).toBe("- id: plan\n  title: 'a: b'");
+    expect(setHeaderYaml(header, "sources", entryYaml(header, sources))).toBe(header);
+    // The box holds the comments too, so each keystroke replaces the last one.
+    const typed = ["[a] # n", "[a] # no", "[a]"].reduce((text, yaml) => setHeaderYaml(text, "x", yaml) ?? "failed", "---\nx: [a] # key\n---\n");
+    expect(typed).toBe("---\nx: [a]\n---\n");
   });
 
-  it.each([
-    ["remote", 'cover: "https://example.com/track.png"'],
-    ["relative", "cover: /private/cover.png"],
-    ["data", "cover: data:image/svg+xml;base64,PHN2Zy8+"],
-    ["javascript", "cover: javascript:alert(1)"],
-  ])("keeps a legacy %s cover line inert and exact", (_kind, coverLine) => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch");
-    const source = [
-      "---",
-      "title: Legacy",
-      coverLine,
-      "type: overview",
-      "---",
-      "Body",
-    ].join("\n");
-
-    const parsed = parsePageDocument(source);
-    const saved = serializePageDocument({
-      body: parsed.body,
-      metadata: parsed.metadata,
-      slug: "legacy",
-      title: "Legacy",
-    });
-
-    expect(parsed.metadata).not.toHaveProperty("cover");
-    expect(parsed.metadata.extraLines).toContain(coverLine);
-    expect(saved.split("\n").filter((line) => line === coverLine)).toHaveLength(1);
-    expect(fetchSpy).not.toHaveBeenCalled();
-    fetchSpy.mockRestore();
+  it("writes typed text as the author would, and refuses what cannot be read back", () => {
+    let header = "";
+    for (const [name, text] of [["건수", "3"], ["메모", "a: b # c"], ["긴 글", "one\n\ntwo"], ["빈 값", ""]]) {
+      header = setHeaderText(header, name, text) ?? "failed";
+    }
+    expect(header).toBe('---\n건수: 3\n메모: "a: b # c"\n긴 글: |-\n  one\n\n  two\n빈 값: \n---\n');
+    expect(setHeaderYaml(header, "건수", "[1")).toBeNull();
+    // The alias would lose its anchor.
+    expect(editHeader("---\ntype: &k M\nx: *k\n---\n", { type: "P" })).toBeNull();
   });
 
-  it("normalizes comma-separated tag input", () => {
-    expect(normalizeTagsInput("Migration Plan, #Infra, migration plan, R&D")).toEqual([
-      "Migration Plan",
-      "Infra",
-      "R&D",
-    ]);
+  it("reports the line of broken YAML and saves it as typed", () => {
+    const header = headerWithText("type: M\nx: [1\ny: 2");
+    expect(headerFields(header).problem).toMatchObject({ line: 2 });
+    expect(headerFields("---\na: 1\na: 2\n---\n").problem).toEqual({ duplicate: "a", line: 2 });
+    expect(headerWithFields(header, { aliases: [], tags: ["t"], type: "P" }, "T")).toBe(header);
   });
 
-  it("normalizes comma-separated alias input without stripping hash characters", () => {
-    expect(normalizeAliasesInput("Launch Plan, #Hash Alias, launch plan")).toEqual([
-      "Launch Plan",
-      "#Hash Alias",
-    ]);
-  });
-
-  it("does not silently truncate over-limit aliases or drop aliases after the limit", () => {
-    const longAlias = "a".repeat(81);
-    const aliases = Array.from({ length: 33 }, (_, index) => `Alias ${index + 1}`);
-
-    expect(normalizeAliasesInput(longAlias)).toEqual([longAlias]);
-    expect(normalizeAliasesInput(aliases.join(", "))).toHaveLength(33);
-  });
-
-  it("preserves markdown that starts with a thematic break instead of frontmatter", () => {
-    const body = ["---", "This is just markdown.", "---", "", "# Body"].join("\n");
-
-    const parsed = parsePageDocument(body, { tags: ["existing"] });
-
-    expect(parsed.body).toBe(body);
-    expect(parsed.metadata.tags).toEqual(["existing"]);
-  });
-
-  it("does not treat colon text between thematic breaks as page frontmatter", () => {
-    const body = ["---", "Note: this is body text.", "---", "", "# Body"].join("\n");
-
-    const parsed = parsePageDocument(body);
-
-    expect(parsed.body).toBe(body);
-  });
-
-  it("does not strip unknown-only frontmatter-like blocks", () => {
-    const body = ["---", "custom: keep-me", "---", "", "# Body"].join("\n");
-
-    const parsed = parsePageDocument(body);
-
-    expect(parsed.body).toBe(body);
-  });
-
-  it("keeps an explicit empty tags list instead of falling back to server tags", () => {
-    const parsed = parsePageDocument([
-      "---",
-      "tags: []",
-      "---",
-      "",
-      "# Body",
-    ].join("\n"), { tags: ["stale"] });
-
-    expect(parsed.body).toBe("# Body");
-    expect(parsed.metadata.tags).toEqual([]);
-  });
-
-  it("keeps an explicit empty aliases list instead of falling back to server aliases", () => {
-    const parsed = parsePageDocument([
-      "---",
-      "aliases: []",
-      "---",
-      "",
-      "# Body",
-    ].join("\n"), { aliases: ["stale"] });
-
-    expect(parsed.body).toBe("# Body");
-    expect(parsed.metadata.aliases).toEqual([]);
-  });
-
-  it("parses block-style tag lists without preserving orphan list items", () => {
-    const parsed = parsePageDocument([
-      "---",
-      "tags:",
-      "  - Migration",
-      "  - Infra",
-      "custom: keep-me",
-      "---",
-      "",
-      "# Body",
-    ].join("\n"));
-    const serialized = serializePageDocument({
-      body: parsed.body,
-      metadata: parsed.metadata,
-      slug: "body",
-      title: "Body",
-    });
-
-    expect(parsed.metadata.tags).toEqual(["Migration", "Infra"]);
-    expect(parsed.metadata.extraLines).toEqual(["custom: keep-me"]);
-    expect(serialized).toContain('tags: ["Migration", "Infra"]');
-    expect(serialized).not.toContain("  - Migration");
-  });
-
-  it("parses block-style aliases without preserving orphan list items", () => {
-    const parsed = parsePageDocument([
-      "---",
-      "aliases:",
-      "  - Release Plan",
-      "  - Launch Brief",
-      "custom: keep-me",
-      "---",
-      "",
-      "# Body",
-    ].join("\n"));
-    const serialized = serializePageDocument({
-      body: parsed.body,
-      metadata: parsed.metadata,
-      slug: "body",
-      title: "Body",
-    });
-
-    expect(parsed.metadata.aliases).toEqual(["Release Plan", "Launch Brief"]);
-    expect(parsed.metadata.extraLines).toEqual(["custom: keep-me"]);
-    expect(serialized).toContain('aliases: ["Release Plan", "Launch Brief"]');
-    expect(serialized).not.toContain("  - Release Plan");
-  });
-
-  it("does not preserve indented payloads under known scalar frontmatter keys", () => {
-    const parsed = parsePageDocument([
-      "---",
-      "title: |",
-      "  Stale Title",
-      "slug: release-notes",
-      "custom: keep-me",
-      "---",
-      "",
-      "# Body",
-    ].join("\n"));
-    const serialized = serializePageDocument({
-      body: parsed.body,
-      metadata: parsed.metadata,
-      slug: "release-notes",
-      title: "Release Notes",
-    });
-
-    expect(parsed.metadata.extraLines).toEqual(["custom: keep-me"]);
-    expect(serialized).toContain("custom: keep-me");
-    expect(serialized).not.toContain("Stale Title");
+  it("leaves prose between thematic breaks and an unusable type alone", () => {
+    const prose = "---\nA sentence.\n---\nBody";
+    expect(parsePageDocument(prose)).toMatchObject({ body: prose, bodyStartLine: 1, header: "" });
+    const listed = "---\ntype: [a, b]\ntitle: T\n---\n";
+    expect(headerWithFields(listed, parsePageDocument(listed).metadata, "T")).toBe(listed);
   });
 });

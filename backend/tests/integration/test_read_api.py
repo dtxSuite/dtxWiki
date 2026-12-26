@@ -24,6 +24,7 @@ from backend.services.library_service import LibraryService
 from backend.services.public_page_exposure import grant_public_page_exposure
 from backend.tests.conftest import authenticate_test_client_in_workspace
 from backend.tests.utils.context_git import save_then_publish
+from backend.utils.page_frontmatter import parse_page_frontmatter
 
 _CONVERTER_HEALTH_READY: set = set()
 # Mirrors the inherited-environment allowlist in ``_run_bounded``.
@@ -739,7 +740,10 @@ def test_read_api_exposes_context_changes_and_search(page_service):
     )
     assert context_page.status_code == 200
     assert context_page.json()["data"]["is_public"] is True
-    assert context_page.json()["data"]["body_md"] == "# API Context\n\nNeedle body"
+    assert (
+        parse_page_frontmatter(context_page.json()["data"]["body_md"]).body
+        == "# API Context\n\nNeedle body"
+    )
 
     linked = _create_published_page(
         client,

@@ -1,0 +1,25 @@
+[
+  {
+    "document": "---\n# owner note\ntitle: >-  # folded\n  Gross\n  margin\n# about the list\ntags: # why\n  - a # first\n  # second\n  - 'it''s'\n담당팀: {이름: 플랫폼}\nnote: |\n  ---\n  kept\n---\nBody.\n",
+    "changes": {
+      "title": "새 제목",
+      "tags": [
+        "a",
+        "b: c"
+      ],
+      "type": "Metric"
+    },
+    "expected": "---\ntype: Metric\n# owner note\ntitle: 새 제목  # folded\n# about the list\ntags: # why\n  - a # first\n  # second\n  - \"b: c\"\n담당팀: {이름: 플랫폼}\nnote: |\n  ---\n  kept\n---\nBody.\n"
+  },
+  {
+    "document": "---\n{ # exported\n  \"type\": \"document\", # kind\n  tags: [!!str 007, b], # all of them\n  id: 9007199254740993, owner: {name: Kim}\n}\n---\nBody.\n",
+    "changes": {
+      "type": "Metric",
+      "tags": [
+        "007",
+        "c"
+      ]
+    },
+    "expected": "---\n# exported\n\"type\": \"Metric\" # kind\ntags: # all of them\n  - \"007\"\n  - c\nid: 9007199254740993\nowner: {name: Kim}\n---\nBody.\n"
+  }
+]

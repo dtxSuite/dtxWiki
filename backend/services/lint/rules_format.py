@@ -23,7 +23,10 @@ from backend.services.lint.base import (
     LintStage,
 )
 from backend.utils.markdown_fence import fence_opener, is_fence_closer
-from backend.utils.page_frontmatter import frontmatter_body_offset
+from backend.utils.page_frontmatter import (
+    frontmatter_body_offset,
+    frontmatter_problem,
+)
 
 _HEADING_RE = re.compile(r"^ {0,3}(#{1,6})\s+(.*)$")
 _IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]*)\)")
@@ -186,6 +189,61 @@ def body_relative_message(message: str, body: str) -> str:
         return f"line {max(1, int(match.group(1)) - offset)}"
 
     return _LINE_RE.sub(shift, message)
+
+
+class _FrontmatterYamlRule:
+    """Explain a header kept as written that YAML readers cannot use."""
+
+    rule_id = "md.frontmatter_yaml"
+    layer = "format"
+    default_enabled = True
+    applies_to = _TARGETS
+    stages = frozenset({LintStage.SAVE, LintStage.READ})
+
+    def check_body(self, body: str, ctx: LintContext) -> list[LintFindingDraft]:
+        problem = frontmatter_problem(body) if body else None
+        if problem is None:
+            return []
+        # "row", not "line": the editor renumbers lines to start at the body.
+        message = (
+            f'Frontmatter key "{problem.detail}" is written twice (row {problem.row}).'
+            if problem.code == "duplicate"
+            else f"Frontmatter is not valid YAML at row {problem.row}: "
+            f"{problem.detail}."
+        )
+        return [
+            _finding(
+                self.rule_id,
+                "warning",
+                getattr(ctx.page, "id", None),
+                message,
+                anchor=f"{problem.code}:{problem.detail}",
+            )
+        ]
+
+
+def ignored_type_finding(page_id: UUID | None, page_type: str) -> LintFindingDraft:
+    """The authored ``type`` was unusable, so the page kept ``page_type``."""
+    return _finding(
+        _FrontmatterYamlRule.rule_id,
+        "warning",
+        page_id,
+        "Frontmatter type must be one line of text; the page type "
+        f'"{page_type}" was kept.',
+        anchor="type",
+    )
+
+
+def unapplied_metadata_finding(page_id: UUID | None, keys: str) -> LintFindingDraft:
+    """The header could not take new values, so the page kept the old ones."""
+    return _finding(
+        _FrontmatterYamlRule.rule_id,
+        "warning",
+        page_id,
+        f"Frontmatter {keys} could not be updated without changing other values; "
+        "edit the YAML to match.",
+        anchor="unapplied",
+    )
 
 
 class _HeadingHierarchyRule:
@@ -356,6 +414,7 @@ MODULE = LintModule(
     "format",
     900,
     (
+        _FrontmatterYamlRule(),
         _HeadingHierarchyRule(),
         _CodeFenceBalanceRule(),
         _TableWellformedRule(),

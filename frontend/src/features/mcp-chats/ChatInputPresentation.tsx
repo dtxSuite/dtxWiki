@@ -9,6 +9,7 @@ import {
   copyTextWithReason,
   type CopyTextDetailedResult,
 } from "../../shared/lib/copyText";
+import { pageTypeLabel } from "../../shared/lib/domainLabel";
 import enChats from "../../shared/i18n/locales/en/chats.json";
 import { humanizeIdentifier } from "./chatPresentation";
 
@@ -59,12 +60,10 @@ export function TypeChip({
   value: string;
   pageType?: boolean;
 }) {
-  const { t } = useTranslation("chats");
+  const { t } = useTranslation("context");
   const fallback = humanizeIdentifier(value).trim() || "—";
   const label = pageType
-    ? Object.hasOwn(enChats.detail.pageTypes, value)
-      ? t(`detail.pageTypes.${value}`)
-      : fallback
+    ? (value.trim() ? pageTypeLabel(value, t) : "—")
     : Object.hasOwn(RESOURCE_LABELS, value) ? RESOURCE_LABELS[value] : fallback;
   return (
     <span className="mcp-chat-type-chip" title={value}>

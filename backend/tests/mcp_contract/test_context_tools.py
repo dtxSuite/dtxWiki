@@ -205,10 +205,10 @@ def test_mcp_patch_edits_a_known_section_without_a_pre_read(page_service, actor)
     operation = result.edit_receipt.operations[0]
     assert operation.op == "replace_text"
     assert operation.heading_path == ["Patch Without Read", "Known section"]
-    # "Before." itself is on line 5 -- the scope `at` resolved to (lines
-    # 3-5, the whole "## Known section" subtree) is not the answer here;
-    # "After." is one char shorter.
-    assert operation.line_range == (5, 5)
+    # "Before." itself is on line 9 after four frontmatter lines -- the
+    # scope `at` resolved to (lines 7-9, the whole "## Known section"
+    # subtree) is not the answer here; "After." is one char shorter.
+    assert operation.line_range == (9, 9)
     assert operation.chars_removed - operation.chars_added == 1
     with page_service.session_factory() as session:
         version = session.get(ContextPageVersion, created.version_id)
@@ -295,10 +295,10 @@ def test_mcp_patch_unscoped_replace_text_receipt_reports_the_changed_line(
     )
 
     operation = result.edit_receipt.operations[0]
-    # "original text" is on line 5 of the 5-line body -- not "the whole
+    # "original text" is on line 9, after four frontmatter lines -- not "the whole
     # document", which is what char_start:char_end (0..len(body), since `at`
     # was omitted) would report.
-    assert operation.line_range == (5, 5)
+    assert operation.line_range == (9, 9)
     assert operation.chars_removed - operation.chars_added == 6
 
 
@@ -441,7 +441,7 @@ def test_update_says_why_the_edit_needs_review(page_service, mcp_default_actor):
 @pytest.mark.parametrize(
     "metadata_patch",
     [
-        {"page_type": "outside-taxonomy"},
+        {"page_type": "two\nlines"},
         {"tags": "not-a-list"},
         {"placement_parent_node_id": "not-a-uuid"},
     ],

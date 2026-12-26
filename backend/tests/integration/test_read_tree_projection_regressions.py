@@ -1266,7 +1266,7 @@ def test_tree_payload_carries_heuristic_auto_summary(session_factory, page_servi
         )
     folder_payload = next(node for node in nodes if node.id == folder_id)
     assert folder_payload.nav_summary is None
-    assert folder_payload.nav_summary_auto == "includes Auto Child; mostly overview"
+    assert folder_payload.nav_summary_auto == "includes Auto Child; mostly document"
 
 
 # --- C2 MINOR-10: ask-section structure never projects -------------------------

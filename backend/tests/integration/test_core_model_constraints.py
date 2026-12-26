@@ -45,6 +45,7 @@ from backend.tests.utils.context_git import (
 )
 from backend.tests.utils.migrated_sqlite_templates import shared_templates
 from backend.tests.utils.migration_paths import configure_test_repositories
+from backend.utils.page_frontmatter import parse_page_frontmatter
 
 CORE_TABLES = {
     "agent_input_bundle",
@@ -662,15 +663,20 @@ def test_page_service_populates_design_context_version_fields(tmp_path):
             .where(ContextPageVersion.page_id == page.id)
             .order_by(ContextPageVersion.version_no)
         ).all()
-        assert [version.body_md for version in versions] == ["# One", "# Two"]
-        assert [version._body_md for version in versions] == [None, "# Two"]
+        assert [
+            parse_page_frontmatter(version.body_md).body for version in versions
+        ] == ["# One", "# Two"]
+        assert [version._body_md for version in versions] == [
+            None,
+            versions[1].body_md,
+        ]
 
     assert page.current_published_version_id == updated.version_id
     assert [version.version_no for version in versions] == [1, 2]
     with pytest.raises(ContextStorageServiceError) as detached:
         _ = versions[0].body_md
     assert detached.value.error_code == "context_repository_unavailable"
-    assert versions[1].body_md == "# Two"
+    assert versions[1].body_md.endswith("\n---\n# Two")
     assert [version.version_status for version in versions] == [
         "superseded_snapshot",
         "published_snapshot",

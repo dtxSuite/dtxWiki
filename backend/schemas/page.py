@@ -41,6 +41,7 @@ from backend.schemas.read import (
     TreePathEntry,
     WikilinkTarget,
 )
+from backend.utils.page_frontmatter import DEFAULT_PAGE_TYPE
 
 BODY_MD_MAX_LENGTH = 1_000_000
 
@@ -73,7 +74,7 @@ class PageSummary(BaseModel):
     id: UUID
     slug: str
     title: str
-    page_type: ContextPageType = "overview"
+    page_type: str = DEFAULT_PAGE_TYPE
     tags: list[str] = Field(default_factory=list)
     aliases: list[str] = Field(default_factory=list)
     # Nullable to match ContextPage.current_version_id (set after the first
@@ -956,6 +957,8 @@ class PageVersionDiffResponse(RESTResponseBase):
 
 class PageTagListResponse(RESTResponseBase):
     data: list[str] = Field(default_factory=list)
+    # Types the workspace's pages use, most used first; `q` does not filter them.
+    page_types: list[str] = Field(default_factory=list)
 
     model_config = ConfigDict(extra="forbid")
 

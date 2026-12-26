@@ -57,6 +57,7 @@ def test_upgrade_from_previous_head_backfills_only_proven_content_events(
                     workspace_id=workspace.id,
                     title="Renamed",
                     slug=f"legacy-context-{suffix}",
+                    page_type="overview",
                     lifecycle_status="published",
                 )
             else:
@@ -179,6 +180,7 @@ def test_upgrade_from_previous_head_backfills_only_proven_content_events(
             workspace_id=workspace.id,
             title="No publication proof",
             slug="legacy-unknown",
+            page_type="overview",
             lifecycle_status="draft",
         )
         session.add(unknown)

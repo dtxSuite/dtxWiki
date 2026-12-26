@@ -4109,18 +4109,9 @@
             "x-final-maxLength": 1000000
           },
           "page_type": {
-            "enum": [
-              "overview",
-              "source",
-              "entity",
-              "concept",
-              "synthesis",
-              "comparison",
-              "decision",
-              "contradiction",
-              "query",
-              "guide"
-            ],
+            "description": "What the page is, as one line of free text (the OKF `type`), such as `decision` or `Metric`. Use `document` when nothing more specific fits.",
+            "maxLength": 256,
+            "minLength": 1,
             "title": "Page Type",
             "type": "string"
           },
@@ -5654,18 +5645,9 @@
           "final_page_type": {
             "anyOf": [
               {
-                "enum": [
-                  "overview",
-                  "source",
-                  "entity",
-                  "concept",
-                  "synthesis",
-                  "comparison",
-                  "decision",
-                  "contradiction",
-                  "query",
-                  "guide"
-                ],
+                "description": "What the page is, as one line of free text (the OKF `type`), such as `decision` or `Metric`. Use `document` when nothing more specific fits.",
+                "maxLength": 256,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -7786,18 +7768,9 @@
           "page_type": {
             "anyOf": [
               {
-                "enum": [
-                  "overview",
-                  "source",
-                  "entity",
-                  "concept",
-                  "synthesis",
-                  "comparison",
-                  "decision",
-                  "contradiction",
-                  "query",
-                  "guide"
-                ],
+                "description": "What the page is, as one line of free text (the OKF `type`), such as `decision` or `Metric`. Use `document` when nothing more specific fits.",
+                "maxLength": 256,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -8169,19 +8142,7 @@
             "type": "object"
           },
           "page_type": {
-            "default": "overview",
-            "enum": [
-              "overview",
-              "source",
-              "entity",
-              "concept",
-              "synthesis",
-              "comparison",
-              "decision",
-              "contradiction",
-              "query",
-              "guide"
-            ],
+            "default": "document",
             "title": "Page Type",
             "type": "string"
           },
@@ -8952,19 +8913,7 @@
             "type": "object"
           },
           "page_type": {
-            "default": "overview",
-            "enum": [
-              "overview",
-              "source",
-              "entity",
-              "concept",
-              "synthesis",
-              "comparison",
-              "decision",
-              "contradiction",
-              "query",
-              "guide"
-            ],
+            "default": "document",
             "title": "Page Type",
             "type": "string"
           },
@@ -19849,18 +19798,9 @@
           "page_type": {
             "anyOf": [
               {
-                "enum": [
-                  "overview",
-                  "source",
-                  "entity",
-                  "concept",
-                  "synthesis",
-                  "comparison",
-                  "decision",
-                  "contradiction",
-                  "query",
-                  "guide"
-                ],
+                "description": "What the page is, as one line of free text (the OKF `type`), such as `decision` or `Metric`. Use `document` when nothing more specific fits.",
+                "maxLength": 256,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -20267,18 +20207,9 @@
           "page_type": {
             "anyOf": [
               {
-                "enum": [
-                  "overview",
-                  "source",
-                  "entity",
-                  "concept",
-                  "synthesis",
-                  "comparison",
-                  "decision",
-                  "contradiction",
-                  "query",
-                  "guide"
-                ],
+                "description": "What the page is, as one line of free text (the OKF `type`), such as `decision` or `Metric`. Use `document` when nothing more specific fits.",
+                "maxLength": 256,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -20399,6 +20330,13 @@
           },
           "envelope": {
             "$ref": "#/components/schemas/RESTResultEnvelope"
+          },
+          "page_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Page Types",
+            "type": "array"
           }
         },
         "title": "PageTagListResponse",
@@ -20476,18 +20414,9 @@
           "page_type": {
             "anyOf": [
               {
-                "enum": [
-                  "overview",
-                  "source",
-                  "entity",
-                  "concept",
-                  "synthesis",
-                  "comparison",
-                  "decision",
-                  "contradiction",
-                  "query",
-                  "guide"
-                ],
+                "description": "What the page is, as one line of free text (the OKF `type`), such as `decision` or `Metric`. Use `document` when nothing more specific fits.",
+                "maxLength": 256,
+                "minLength": 1,
                 "type": "string"
               },
               {

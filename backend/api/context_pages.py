@@ -179,9 +179,10 @@ def list_page_tags(
             request, actor, workspace_id, required_role="viewer"
         )
         tags = page_service.list_tags(workspace_id, query=q, limit=limit, actor=actor)
+        page_types = page_service.list_page_types(workspace_id, actor=actor)
     except PageServiceError as exc:
         return service_error_response(exc)
-    return {"data": tags}
+    return {"data": tags, "page_types": page_types}
 
 
 @router.get(

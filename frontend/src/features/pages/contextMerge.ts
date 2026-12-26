@@ -5,6 +5,7 @@ import type {
   ContextMergePreview,
 } from "../../shared/api/pages";
 import type { components } from "../../shared/api/types.gen";
+import { editHeader, headerLength } from "./pageFrontmatter";
 
 export type { ContextMergeCandidate, ContextMergePreview };
 export type ContextMergeChoice = ContextMergeChoiceValue;
@@ -31,16 +32,10 @@ export function conflictedMetadataFields(preview: Pick<ContextMergePreview, "met
   return METADATA_FIELDS.filter((field) => preview.metadata_conflicts.includes(field));
 }
 
-/** The leading frontmatter block: its line count and its length, both 0 when there is none. */
-export function frontmatterExtent(text: string): { lines: number; length: number } {
-  if (!text.startsWith("---\n")) return { lines: 0, length: 0 };
-  const lines = text.split("\n");
-  let length = lines[0].length + 1;
-  for (let index = 1; index < lines.length; index += 1) {
-    length += lines[index].length + 1;
-    if (lines[index] === "---") return { lines: index + 1, length: Math.min(length, text.length) };
-  }
-  return { lines: 0, length: 0 };
+/** The page's header: its line count and its length, both 0 when there is none. */
+export function headerExtent(text: string): { lines: number; length: number } {
+  const length = headerLength(text);
+  return { lines: length === 0 ? 0 : text.slice(0, length - 1).split("\n").length, length };
 }
 
 /**
@@ -101,71 +96,32 @@ export function resolvedMergeResult(resolution: ContextMergeResolution) {
   };
 }
 
-/**
- * Frontmatter keys the server writes itself when it prepares a body
- * (`upsert_page_frontmatter`, PAGE_METADATA_FIELDS): title and type are
- * property items, tags and aliases merge as sets (`merge_metadata`), the slug
- * is fixed. Every other frontmatter line (icon, anything else) is kept as
- * written, so an overlap there is the person's to decide.
- */
-const SERVER_FRONTMATTER_KEYS = new Set(["title", "slug", "type", "tags", "aliases"]);
-
-/** A frontmatter `key: value` line's key, as the server reads it (`_frontmatter_key_value`). */
-function frontmatterKey(line: string): string | null {
-  if (/^[ \t]/.test(line) || !line.includes(":")) return null;
-  const key = line.slice(0, line.indexOf(":")).trim();
-  return /^[A-Za-z0-9_-]+$/.test(key) && /[A-Za-z0-9]/.test(key) ? key : null;
-}
-
-/**
- * Which frontmatter lines the server writes itself, by its own rule
- * (`_managed_frontmatter_indexes`): a server key's line and the blank,
- * indented or "- " lines continuing it. Always applied to a whole front
- * matter: whether a line continues a server key depends on every line above.
- */
-function serverLines(lines: string[]): boolean[] {
-  let block = false;
-  return lines.map((line) => {
-    const key = frontmatterKey(line);
-    if (key !== null) block = SERVER_FRONTMATTER_KEYS.has(key);
-    else if (!(block && (!line.trim() || /^[ \t]/.test(line) || line.trimStart().startsWith("- ")))) block = false;
-    return block;
-  });
-}
-
-/** The lines of a whole front matter the server keeps as written. */
-function keptLines(lines: string[]): string[] {
-  const owned = serverLines(lines);
-  return lines.filter((_, at) => !owned[at]);
-}
-
 type RegionPlace = {
   key: string;
   kind: "region";
   /** Each side's text at this place. */
   ours: string;
   theirs: string;
+  /** String ranges of this place in the keep-both and latest texts. */
+  keepBoth: [number, number];
+  latest: [number, number] | null;
 };
 
 /**
- * One place the person decides. Conflicted properties come first, as the
- * frontmatter does; then, when the sides differ in the frontmatter lines the
- * server keeps as written, one "front matter" place for those lines; then
- * each overlapping region of the body in order. A region that begins in the
- * frontmatter and runs on into the body leaves its body part a place.
+ * One place the person decides: conflicted page fields first, then each
+ * conflict of the text in order. The server merges a header key by key, so a
+ * conflict there is one key's own lines (or the whole header when it cannot be
+ * taken apart), and a key keeps one side's value: there is no "both".
  */
 export type ContextMergeItem =
   | { key: string; kind: "field"; field: ContextMergeMetadataField }
   | (RegionPlace & {
-    part: "frontmatter";
-    /** The kept lines of the keep-both front matter. */
-    both: string;
+    part: "header";
+    /** The key in conflict; null for a whole header. */
+    name: string | null;
   })
   | (RegionPlace & {
     part: "body";
-    /** String ranges of this place in the keep-both and latest texts. */
-    keepBoth: [number, number];
-    latest: [number, number] | null;
     /** 1-based lines of the place in the keep-both text. */
     startLine: number;
     endLine: number;
@@ -180,104 +136,33 @@ export function mergeItems(preview: Pick<ContextMergePreview, "keep_both" | "lat
   const candidate = preview.keep_both;
   if (!candidate) return items;
   const text = mergeSourceText(candidate);
-  const frontmatter = frontmatterExtent(text);
   const latestText = preview.latest ? mergeSourceText(preview.latest) : null;
-  const latestFrontmatter = latestText === null ? 0 : frontmatterExtent(latestText).length;
+  const header = headerExtent(text);
   const lines = text.split("\n");
-  const body: ContextMergeItem[] = [];
-  // The frontmatter part of each region: its keep-both lines and each side's.
-  const heads: Array<{ span: [number, number]; ours: string[]; theirs: string[] }> = [];
   candidate.conflicts.forEach((conflict, index) => {
-    const begin = codePointOffsetToIndex(text, conflict.keep_both_start);
+    const start = codePointOffsetToIndex(text, conflict.keep_both_start);
     const end = codePointOffsetToIndex(text, conflict.keep_both_end);
-    const inFrontmatter = begin < frontmatter.length;
-    // A region at the very top holds the opening delimiter of a side that has one.
-    const ours = splitSide(conflict.ours, inFrontmatter, begin === 0);
-    const theirs = splitSide(conflict.theirs, inFrontmatter, begin === 0);
-    if (inFrontmatter) {
-      const [first, last] = lineSpan(text, begin, Math.min(end, frontmatter.length));
-      // Lines between the delimiters, 0-based.
-      const span: [number, number] = [Math.max(first - 1, 1), Math.min(last - 1, frontmatter.lines - 2)];
-      if (span[0] <= span[1]) heads.push({ span, ours: ours.head, theirs: theirs.head });
-    }
-    if (end <= frontmatter.length) return;
-    const start = inFrontmatter ? frontmatter.length : begin;
-    let latest: [number, number] | null = null;
-    if (latestText !== null) {
-      const latestEnd = codePointOffsetToIndex(latestText, conflict.latest_end);
-      latest = [Math.min(latestEnd, Math.max(latestFrontmatter, codePointOffsetToIndex(latestText, conflict.latest_start))), latestEnd];
-    }
-    const [startLine, endLine] = lineSpan(text, start, end);
-    body.push({
+    const place: RegionPlace = {
       key: `region:${index}`,
       kind: "region",
-      part: "body",
-      ours: ours.body,
-      theirs: theirs.body,
+      ours: conflict.ours,
+      theirs: conflict.theirs,
       keepBoth: [start, end],
-      latest,
-      startLine,
-      endLine,
-      headings: headingsAbove(lines, frontmatter.lines, startLine),
-    });
-  });
-  if (heads.length > 0) {
-    // Each side's whole front matter (the shared lines plus its own at every
-    // region), classified as a whole by the server's rule: what one side
-    // renamed decides whose continuation lines follow it.
-    // Which region (if any) each keep-both line belongs to, found once.
-    const headAt = new Int32Array(Math.max(frontmatter.lines, 1)).fill(-1);
-    heads.forEach((entry, at) => {
-      for (let index = entry.span[0]; index <= entry.span[1]; index += 1) if (headAt[index] < 0) headAt[index] = at;
-    });
-    const sideFrontmatter = (side: ContextMergeSideKey) => {
-      const out: string[] = [];
-      for (let index = 1; index < frontmatter.lines - 1; index += 1) {
-        const head = headAt[index] < 0 ? null : heads[headAt[index]];
-        if (!head) out.push(lines[index]);
-        else if (index === head.span[0]) for (const line of head[side]) out.push(line);
-      }
-      return out;
+      latest: latestText === null
+        ? null
+        : [codePointOffsetToIndex(latestText, conflict.latest_start), codePointOffsetToIndex(latestText, conflict.latest_end)],
     };
-    const keptOurs = keptLines(sideFrontmatter("ours"));
-    const keptTheirs = keptLines(sideFrontmatter("theirs"));
-    if (keptOurs.join("\n") !== keptTheirs.join("\n")) {
-      items.push({
-        key: "frontmatter",
-        kind: "region",
-        part: "frontmatter",
-        ours: asLines(keptOurs),
-        theirs: asLines(keptTheirs),
-        both: asLines(keptLines(lines.slice(1, Math.max(frontmatter.lines - 1, 1)))),
-      });
+    const isHeader = (side: string) => side !== "" && headerLength(side) === side.length;
+    if (start < header.length || (start === 0 && (isHeader(conflict.ours) || isHeader(conflict.theirs)))) {
+      const own = conflict.ours || conflict.theirs;
+      const name = start === 0 ? null : /^\s*("[^"]*"|'[^']*'|[^:]*):/.exec(own)?.[1].replace(/^["']|["']$/g, "").trim() || null;
+      items.push({ ...place, part: "header", name });
+      return;
     }
-  }
-  return [...items, ...body];
-}
-
-function asLines(lines: string[]): string {
-  return lines.length > 0 ? `${lines.join("\n")}\n` : "";
-}
-
-/**
- * A side's text at a region, split at the line closing the frontmatter. A
- * region beginning in the body is all body. One beginning at the very top
- * starts with the side's opening delimiter, when it has a frontmatter at all.
- */
-function splitSide(text: string, inFrontmatter: boolean, fromTop: boolean): { head: string[]; body: string } {
-  if (!inFrontmatter) return { head: [], body: text };
-  const lines = text.split("\n");
-  if (lines[lines.length - 1] === "") lines.pop();
-  let from = 0;
-  if (fromTop) {
-    // Front matter opens with a delimiter line; a lone "---" is a thematic break.
-    if (!text.startsWith("---\n")) return { head: [], body: text };
-    from = 1;
-  }
-  const close = lines.indexOf("---", from);
-  if (close < 0) return { head: lines.slice(from), body: "" };
-  const rest = text.split("\n").slice(close + 1).join("\n");
-  return { head: lines.slice(from, close), body: rest };
+    const [startLine, endLine] = lineSpan(text, start, end);
+    items.push({ ...place, part: "body", startLine, endLine, headings: headingsAbove(lines, header.lines, startLine) });
+  });
+  return items;
 }
 
 /** 1-based inclusive lines of [start, end); an end after a newline belongs to the line before it. */
@@ -331,7 +216,7 @@ export function itemOutcome(
   method: ContextMergeMethod,
 ): ContextMergeOutcome {
   if (choice.source !== "method") return choice.source;
-  if (item.kind === "region") return method === "keep_both" ? "both" : preview.latest_side;
+  if (item.kind === "region") return method === "keep_both" && item.part === "body" ? "both" : preview.latest_side;
   const value = metadataValue(preview[method]?.page_metadata ?? {}, item.field);
   const sides = preview.sides;
   if (sides && value === metadataValue(sides.ours.metadata, item.field)) return "ours";
@@ -354,9 +239,6 @@ export function regionResult(
   }
   if (choice.source === "ours") return item.ours;
   if (choice.source === "theirs") return item.theirs;
-  if (item.part === "frontmatter") {
-    return choice.source === "both" || method === "keep_both" ? item.both : item[preview.latest_side];
-  }
   const keepBoth = preview.keep_both ? mergeSourceText(preview.keep_both) : "";
   const both = keepBoth.slice(item.keepBoth[0], item.keepBoth[1]);
   if (choice.source === "both" || method === "keep_both" || !preview.latest || !item.latest) return both;
@@ -378,10 +260,9 @@ export function fieldResult(
 }
 
 /**
- * The result of "Custom": the keep-both text with every body region replaced
- * by its answer, under the server's prepared frontmatter with the chosen title
- * and type written into it. Body preparation reads the type from the
- * frontmatter, so the chosen value goes there as well as into the metadata.
+ * The result of "Custom": the keep-both text with every place replaced by its
+ * answer. A chosen title or type goes into the header too, which is where the
+ * page keeps it.
  */
 export function customMergeResolution(
   preview: ContextMergePreview,
@@ -392,51 +273,28 @@ export function customMergeResolution(
   const candidate = preview.keep_both;
   if (!candidate) return null;
   const choiceOf = (item: ContextMergeItem) => choices[item.key] ?? { source: "method" as const };
-  const text = mergeSourceText(candidate);
-  const frontmatter = frontmatterExtent(text);
-  let body = text;
+  let body = mergeSourceText(candidate);
   const regions = items
-    .filter((item): item is Extract<ContextMergeRegionItem, { part: "body" }> => item.kind === "region" && item.part === "body")
+    .filter((item): item is ContextMergeRegionItem => item.kind === "region")
     .map((item) => ({ start: item.keepBoth[0], end: item.keepBoth[1], text: regionResult(preview, item, choiceOf(item), method) }))
     .sort((left, right) => right.start - left.start);
   for (const region of regions) body = body.slice(0, region.start) + region.text + body.slice(region.end);
-  const prepared = frontmatterExtent(candidate.body_md);
-  let head = candidate.body_md.slice(0, prepared.length);
-  const headPlace = items.find((item): item is Extract<ContextMergeRegionItem, { part: "frontmatter" }> => item.kind === "region" && item.part === "frontmatter");
-  if (head && headPlace) {
-    // The server's own lines as it prepared them, then the kept lines the
-    // place answered (a typed server key is the server's to write, so dropped).
-    const answer = regionResult(preview, headPlace, choiceOf(headPlace), method).replace(/\n$/, "");
-    const preparedLines = head.split("\n").slice(0, prepared.lines - 1);
-    const preparedOwned = serverLines(preparedLines);
-    const out = ["---"];
-    preparedLines.forEach((line, at) => { if (at > 0 && preparedOwned[at]) out.push(line); });
-    if (answer) for (const line of keptLines(answer.split("\n"))) out.push(line);
-    out.push("---", "");
-    head = out.join("\n");
-  }
   const edit: ContextMergeMetadataEdit = {};
+  const headerValues: Record<string, string> = {};
   for (const item of items) {
     if (item.kind !== "field") continue;
     const value = fieldResult(preview, item.field, choiceOf(item), method);
-    if (item.field === "title" && value) head = withFrontmatterLine(head, "title", JSON.stringify(value));
-    if (item.field === "page_type" && value) head = withFrontmatterLine(head, "type", value);
+    if (item.field === "title" && value) headerValues.title = value;
+    if (item.field === "page_type" && value) headerValues.type = value;
     if (value === metadataValue(candidate.page_metadata, item.field)) continue;
     if (item.field === "placement_parent_node_id") edit.placement_parent_node_id = value;
-    else if (item.field === "page_type" && value) edit.page_type = value as ContextMergeMetadataEdit["page_type"];
+    else if (item.field === "page_type" && value) edit.page_type = value;
     else if (item.field === "title" && value) edit.title = value;
   }
-  // Body places were replaced after the frontmatter, so its extent is unchanged.
-  if (head) body = head + body.slice(frontmatter.length);
+  const length = headerLength(body);
+  const header = body.slice(0, length);
+  body = (editHeader(header, headerValues) ?? header) + body.slice(length);
   return { choice: "keep_both", candidate, bodyMd: body, pageMetadata: Object.keys(edit).length > 0 ? edit : null };
-}
-
-function withFrontmatterLine(head: string, key: string, value: string): string {
-  const lines = head.split("\n");
-  const index = lines.findIndex((line, position) => position > 0 && line.startsWith(`${key}:`));
-  if (index >= 0) lines[index] = `${key}: ${value}`;
-  else lines.splice(1, 0, `${key}: ${value}`);
-  return lines.join("\n");
 }
 
 /**

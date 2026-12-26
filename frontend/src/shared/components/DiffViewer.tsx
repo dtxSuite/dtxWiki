@@ -198,7 +198,7 @@ export function DiffViewer({
       ) : (
         <pre className="diff-viewer-unified">
           {lines.map((line, index) => (
-            <code className={diffLineClass(line)} key={`${index}-${line}`}>
+            <code className={index < FILE_HEADER_LINES ? "diff-line" : diffLineClass(line)} key={`${index}-${line}`}>
               {line || " "}
             </code>
           ))}
@@ -238,12 +238,16 @@ function DiffCellContent({
   );
 }
 
+// A diff starts with "--- old" and "+++ new". Later lines that begin that way
+// are content, such as a removed header delimiter ("----").
+const FILE_HEADER_LINES = 2;
+
 export function buildSplitRows(lines: string[]): SplitRow[] {
   const rows: SplitRow[] = [];
   let index = 0;
   while (index < lines.length) {
     const line = lines[index];
-    if (isFileHeader(line)) {
+    if (index < FILE_HEADER_LINES) {
       index += 1;
       continue;
     }
@@ -317,15 +321,11 @@ export function diffLineClass(line: string) {
 }
 
 function isAddedLine(line: string) {
-  return line.startsWith("+") && !line.startsWith("+++");
+  return line.startsWith("+");
 }
 
 function isRemovedLine(line: string) {
-  return line.startsWith("-") && !line.startsWith("---");
-}
-
-function isFileHeader(line: string) {
-  return line.startsWith("---") || line.startsWith("+++");
+  return line.startsWith("-");
 }
 
 function stripDiffPrefix(line: string) {

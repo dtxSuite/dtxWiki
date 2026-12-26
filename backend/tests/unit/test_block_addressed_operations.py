@@ -108,7 +108,7 @@ def test_patch_context_edit_does_not_build_outline_for_block_only_batch(
         idempotency_key="block-only-outline",
     )
 
-    assert patched.body_md == "# Title\n\nedited\n\nsecond\n"
+    assert patched.body_md.endswith("\n---\n# Title\n\nedited\n\nsecond\n")
 
 
 def test_replace_block_swaps_content_and_keeps_the_rest_untouched():

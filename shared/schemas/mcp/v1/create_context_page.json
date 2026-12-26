@@ -55,18 +55,9 @@
       "page_type": {
         "anyOf": [
           {
-            "enum": [
-              "overview",
-              "source",
-              "entity",
-              "concept",
-              "synthesis",
-              "comparison",
-              "decision",
-              "contradiction",
-              "query",
-              "guide"
-            ],
+            "description": "What the page is, as one line of free text (the OKF `type`), such as `decision` or `Metric`. Use `document` when nothing more specific fits.",
+            "maxLength": 256,
+            "minLength": 1,
             "type": "string"
           },
           {

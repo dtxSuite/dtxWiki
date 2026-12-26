@@ -40,6 +40,7 @@ from backend.repositories.actor_display import (
     resolve_actor_display_name,
     resolve_actor_display_names,
 )
+from backend.repositories.context_page_repo import page_type_spellings
 from backend.repositories.context_review_disposition import (
     context_closed_reasons,
     context_version_review_disposition,
@@ -807,11 +808,14 @@ class DomainReadService:
             isouter=True,
         ).add_columns(modified_at.label("modified_at"))
         if page_type is not None:
+            spellings = page_type_spellings(
+                session, workspace_id=workspace_id, page_type=page_type
+            )
             base = where_in_workspace(
                 base,
                 ContextPage,
                 workspace_id=workspace_id,
-                conditions=(ContextPage.page_type == page_type,),
+                conditions=(ContextPage.page_type.in_(spellings),),
             )
         if status is not None:
             base = where_in_workspace(

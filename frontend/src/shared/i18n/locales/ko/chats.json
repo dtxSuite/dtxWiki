@@ -533,15 +533,6 @@
       "resource_kind": "리소스 종류",
       "resource_type": "리소스 유형"
     },
-    "pageTypes": {
-      "overview": "개요",
-      "source": "출처",
-      "entity": "개체",
-      "concept": "개념",
-      "synthesis": "종합",
-      "comparison": "비교",
-      "decision": "결정"
-    },
     "unknownWorkspace": "이름을 확인할 수 없는 워크스페이스"
   },
   "intentSource": {

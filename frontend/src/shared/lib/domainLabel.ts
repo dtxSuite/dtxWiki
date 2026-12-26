@@ -1,6 +1,7 @@
 import type { TFunction } from "i18next";
 
 import { i18n } from "../i18n";
+import enContext from "../i18n/locales/en/context.json";
 
 // Initialisms that must keep their canonical casing instead of being
 // title-cased (which would mangle "OAuth" -> "Oauth", "MCP" -> "Mcp").
@@ -69,4 +70,14 @@ export function domainLabel(
     ns: namespace,
     defaultValue: humanizeEnum(value),
   });
+}
+
+/** Known page types are translated; any other type is shown as its author wrote it. */
+export function pageTypeLabel(
+  value: string,
+  t: TFunction = i18n.getFixedT(null, "context"),
+): string {
+  return Object.hasOwn(enContext.labels.pageType, value)
+    ? domainLabel("context", "pageType", value, t)
+    : value;
 }

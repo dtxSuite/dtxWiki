@@ -49,6 +49,7 @@ from backend.services.retrieval.outline_location import (
     public_heading_path,
 )
 from backend.services.vector_store import VectorStore
+from backend.utils.page_frontmatter import is_page_type
 
 logger = logging.getLogger("dtxwiki.retrieval.semantic")
 
@@ -267,7 +268,9 @@ class SemanticRetriever:
             title = metadata.title
             concept_type = metadata.page_type
             citation_available = version.id == page.current_published_version_id
-            if filters.context_type and concept_type not in filters.context_type:
+            if filters.context_type and not is_page_type(
+                concept_type, *filters.context_type
+            ):
                 return None
             body_md = version.body_md
         location = (

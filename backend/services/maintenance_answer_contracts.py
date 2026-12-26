@@ -5,9 +5,9 @@ from functools import wraps
 
 from jsonschema import Draft202012Validator
 
-from backend.schemas.context_write import CONTEXT_PAGE_TYPES
 from backend.schemas.page import ALIAS_MAX_LENGTH
 from backend.schemas.read import SEARCH_QUERY_MAX_LENGTH
+from backend.utils.page_frontmatter import PAGE_TYPE_MAX_LENGTH
 
 ANSWER_SCHEMAS = {
     "folder_nav_summary": {
@@ -110,7 +110,11 @@ ANSWER_SCHEMAS = {
         "type": "object",
         "properties": {
             "title": {"type": "string", "minLength": 1, "maxLength": 120},
-            "page_type": {"enum": list(CONTEXT_PAGE_TYPES)},
+            "page_type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": PAGE_TYPE_MAX_LENGTH,
+            },
             "placement_hint": {"type": "string", "maxLength": 500},
         },
         "required": ["title", "page_type", "placement_hint"],

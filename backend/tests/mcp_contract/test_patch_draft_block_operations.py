@@ -235,7 +235,9 @@ def test_one_megabyte_twenty_op_commit_uses_only_bounded_map_parses(
     # ids/hashes it returns are exactly this stored map.
     draft = _begin(page_service, actor, workspace_id, page.id)
     with page_service.session_factory() as session:
-        entries = list(session.get(ContextPageVersion, draft.version_id).block_map)
+        base = session.get(ContextPageVersion, draft.version_id)
+        entries = list(base.block_map)
+        stored_length = len(base.body_md)
     assert len(entries) == 5_000
     targets = [entries[index] for index in range(100, 4_100, 200)]
     assert all(entry["kind"] != "table" for entry in targets)
@@ -308,7 +310,7 @@ def test_one_megabyte_twenty_op_commit_uses_only_bounded_map_parses(
         )
     assert result.envelope.result_status == "succeeded", result.envelope
 
-    assert map_analysis_inputs == [len(body)]
+    assert map_analysis_inputs == [stored_length]
     # The batch shares the one map produced during edit validation with the
     # repository write: one bounded parse per disjoint touched window, never
     # a second persistence pass over the same 20 operations.

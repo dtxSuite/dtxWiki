@@ -28,6 +28,7 @@ from backend.tests.utils.postgres import (
     create_isolated_postgres_metadata,
     drop_reflected_postgres_metadata,
 )
+from backend.utils.page_frontmatter import parse_page_frontmatter
 
 
 def _postgres_url() -> str | None:
@@ -211,7 +212,10 @@ def test_postgres_shared_save_serializes_before_stale_review_approval(
             version = session.get(ContextPageVersion, reviewed.version_id)
             review = session.get(ReviewItem, reviewed.review_item_id)
             page = session.get(ContextPage, published.id)
-            assert version.body_md == "# Page\n\nConcurrent successor bytes.\n"
+            assert (
+                parse_page_frontmatter(version.body_md).body
+                == "# Page\n\nConcurrent successor bytes.\n"
+            )
             assert version.version_status == "draft"
             assert review.status == "pending"
             assert page.current_published_version_id == published.version_id

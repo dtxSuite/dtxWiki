@@ -36,6 +36,7 @@ import { GraphView } from "../graph/GraphView";
 import { useWorkspaceGraphCapability } from "../graph/useWorkspaceGraphCapability";
 import { useLabsPreferences } from "../../shared/hooks/useLabsPreferences";
 import { MarkdownView } from "../pages/MarkdownView";
+import { PageDescription, PageProperties } from "../pages/PageHeaderDetails";
 import { PagePublicShareControl } from "../pages/PagePublicShareControl";
 import { ContextVersionBar, DiscardDraftDialog, type ContextPageChange } from "./ContextVersionBar";
 import { citationKeyForSource } from "../pages/editorCompletions";
@@ -158,7 +159,7 @@ import {
 } from "../../shared/lib/historyGraph";
 import { normalizeVersionPair } from "../../shared/lib/historyVersionPair";
 import { useVersionPairDiff } from "../../shared/hooks/useVersionPairDiff";
-import { domainLabel, humanizeEnum } from "../../shared/lib/domainLabel";
+import { domainLabel, humanizeEnum, pageTypeLabel } from "../../shared/lib/domainLabel";
 import { searchResultHref } from "../../shared/lib/searchResultHref";
 import { isEditorRole } from "../../shared/workspace/permissions";
 import { useOptionalAuth } from "../../shared/auth/AuthContext";
@@ -359,7 +360,7 @@ function ScopedContextScreen() {
       child.target_meta?.lifecycle_status ?? listedPage?.lifecycle_status;
     return {
       subtitle: pageType
-        ? `${domainLabel("context", "pageType", pageType)} · ${lifecycleStatus ?? ""}`
+        ? `${pageTypeLabel(pageType)} · ${lifecycleStatus ?? ""}`
         : "",
       pillStatus: child.target_kind ?? child.node_kind,
       pillLabel: domainLabel(
@@ -687,7 +688,7 @@ function ScopedContextScreen() {
                             <p>{page.slug}</p>
                           </div>
                           <span>
-                            {domainLabel("context", "pageType", page.page_type)}
+                            {pageTypeLabel(page.page_type)}
                           </span>
                           {/* U-1: keep the grid's child count fixed at 4 regardless
                           of how many badges apply (see .row-badges, shared
@@ -827,7 +828,7 @@ function ContextPageList({
               <strong>{page.title}</strong>
               <p>{page.slug}</p>
             </div>
-            <span>{domainLabel("context", "pageType", page.page_type)}</span>
+            <span>{pageTypeLabel(page.page_type)}</span>
             <StatusPill status={page.lifecycle_status} compact />
             {page.latest_draft_version_id ? (
               <StatusPill
@@ -1600,10 +1601,14 @@ function ContextReader({
           ) : null}
         </div>
       </div>
+      <PageDescription body={detail.body_markdown ?? ""} />
       <div className="reader-meta-row">
         <span className="reader-chip">
-          {domainLabel("context", "pageType", detail.page_type)}
+          {pageTypeLabel(detail.page_type)}
         </span>
+        {(detail.tags ?? []).map((tag) => (
+          <span className="reader-chip" key={tag}>#{tag}</span>
+        ))}
         {!detail.current_published_version_id ? (
           <span className="reader-chip">
             {t("reader.readersSeeNone", {
@@ -1745,6 +1750,7 @@ function ContextReader({
           aria-labelledby="context-reader-tab-view"
           tabIndex={0}
         >
+          <PageProperties body={detail.body_markdown ?? ""} />
           {detail.body_markdown || detail.references?.length ? (
             <MarkdownView
               body={detail.body_markdown ?? ""}
@@ -2373,7 +2379,7 @@ function ContextHomeRecentRow({
         <strong>{page.title}</strong>
         <p>{page.slug}</p>
       </div>
-      <span>{domainLabel("context", "pageType", page.page_type)}</span>
+      <span>{pageTypeLabel(page.page_type)}</span>
       <span className="row-badges">
         <StatusPill status={page.lifecycle_status} compact />
         {showDraftBadge ? (
@@ -2698,11 +2704,7 @@ export function ContextChildrenIndex({
                       })
                     : [
                         child.target_meta?.page_type
-                          ? domainLabel(
-                              "context",
-                              "pageType",
-                              child.target_meta.page_type,
-                            )
+                          ? pageTypeLabel(child.target_meta.page_type)
                           : null,
                         child.target_meta?.lifecycle_status
                           ? domainLabel(
@@ -3490,7 +3492,7 @@ function ContextPropertiesPanel({ detail }: { detail: ContextPageDetail }) {
       properties={[
         {
           label: t("inspector.type", { defaultValue: "Type" }),
-          value: domainLabel("context", "pageType", detail.page_type),
+          value: pageTypeLabel(detail.page_type),
         },
         {
           label: t("inspector.slug", { defaultValue: "Slug" }),

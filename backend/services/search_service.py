@@ -61,6 +61,7 @@ from backend.services.retrieval.keyword import (
 from backend.services.retrieval.protocol import Retriever
 from backend.services.search_query import QueryPlan
 from backend.services.search_result_metadata import enrich_search_result_metadata
+from backend.utils.page_frontmatter import is_page_type
 
 # Re-exported for backward-compatible imports, including the workspace
 # Library routes. The canonical definitions live in retrieval.keyword.
@@ -1187,7 +1188,7 @@ def _page_matches_context_filters(
     ):
         return False
     page_type = metadata_for(page, version).page_type
-    if filters.context_type and page_type not in filters.context_type:
+    if filters.context_type and not is_page_type(page_type, *filters.context_type):
         return False
     return not (filters.status and page.lifecycle_status not in filters.status)
 

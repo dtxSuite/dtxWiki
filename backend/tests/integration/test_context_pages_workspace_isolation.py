@@ -100,7 +100,7 @@ def test_foreign_page_id_under_an_unrelated_workspace_id_is_opaque_404(
         f"/api/v1/workspaces/{owner_workspace_id}/context/pages/{page_id}"
     )
     assert verify.status_code == 200, verify.text
-    assert verify.json()["data"]["body_md"] == "# Secret\n"
+    assert verify.json()["data"]["body_md"].endswith("\n---\n# Secret\n")
 
 
 def test_foreign_page_media_list_under_an_unrelated_workspace_id_is_opaque_404(

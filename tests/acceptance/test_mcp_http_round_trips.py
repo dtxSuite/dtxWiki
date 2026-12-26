@@ -166,7 +166,7 @@ def test_pat_http_create_update_submit_is_visible_through_rest(tmp_path):
     )
     assert response.status_code == 200, response.text
     body_md = response.json()["data"]["body_md"]
-    assert body_md == "# Updated through authenticated HTTP"
+    assert body_md.endswith("---\n# Updated through authenticated HTTP")
 
 
 def test_pat_http_context_images_survive_page_round_trips_and_actor_boundaries(
@@ -401,7 +401,7 @@ def test_pat_http_context_images_survive_page_round_trips_and_actor_boundaries(
     )
     assert reopened["envelope"]["result_status"] == "succeeded"
     assert reopened["data"]["version_id"] == v1_id
-    assert reopened["data"]["body_md"] == v1_body
+    assert reopened["data"]["body_md"].endswith(f"---\n{v1_body}")
 
     third = _mcp_structured(
         rest,
@@ -459,7 +459,7 @@ def test_pat_http_context_images_survive_page_round_trips_and_actor_boundaries(
     )
     assert fresh["envelope"]["result_status"] == "succeeded"
     assert fresh["data"]["version_id"] == v2_id
-    assert fresh["data"]["body_md"] == v2_body
+    assert fresh["data"]["body_md"].endswith(f"---\n{v2_body}")
     assert "/api/v1/" not in fresh["data"]["body_md"]
 
     asset_ids = [

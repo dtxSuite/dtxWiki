@@ -1224,6 +1224,7 @@ def test_keyword_candidate_limit_counts_documents_and_keeps_their_versions():
             title="Candidate Alpha",
             body="CandidateNeedle " + "ordinary filler " * 300,
         )
+        page.page_type = "Évaluation"
         published_heads = {page.id: published.id}
         expected = {published.id}
         expected_items = {("context_page", page.id, published.id)}
@@ -1276,6 +1277,7 @@ def test_keyword_candidate_limit_counts_documents_and_keeps_their_versions():
                 title="Candidate " + title,
                 body="CandidateNeedle " + "ordinary filler " * 300,
             )
+            _other.page_type = "Évaluation"
             published_heads[_other.id] = version.id
             expected.add(version.id)
             expected_pages.add(_other.id)
@@ -1288,7 +1290,7 @@ def test_keyword_candidate_limit_counts_documents_and_keeps_their_versions():
                 workspace_id=workspace.id,
                 query="CandidateNeedle",
                 scope="all",
-                filters=SearchFilters(),
+                filters=SearchFilters(context_type=["évaluation"]),
                 limit=3,
                 actor=actor,
             )

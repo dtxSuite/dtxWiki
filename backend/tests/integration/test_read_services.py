@@ -41,6 +41,7 @@ from backend.services.tree_service import TreeService
 from backend.services.workspace_read import WorkspaceReadService
 from backend.services.workspace_write import WorkspaceWriteService
 from backend.tests.utils.context_git import configure_test_context_storage
+from backend.utils.page_frontmatter import parse_page_frontmatter
 
 
 def make_session_factory():
@@ -1087,7 +1088,9 @@ def test_domain_read_service_reads_context_page_and_change_history():
         )
 
     assert [item.slug for item in pages] == ["read-context"]
-    assert detail.body_markdown == "# Read Context\n\nBody"
+    assert parse_page_frontmatter(detail.body_markdown).body == (
+        "# Read Context\n\nBody"
+    )
     assert detail.version_info.content_hash == page.content_hash
     assert detail.published_version_info is not None
     assert detail.published_version_info.version_id == page.version_id

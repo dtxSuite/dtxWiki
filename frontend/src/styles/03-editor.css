@@ -4375,7 +4375,8 @@ button.relation-list-flow-hub-pill[aria-pressed="true"] { box-shadow: 0 0 0 2px 
 }
 
 .chip-input-suggestions button:hover,
-.chip-input-suggestions button:focus-visible {
+.chip-input-suggestions button:focus-visible,
+.chip-input-suggestions button[aria-selected="true"] {
   border-color: var(--border-strong);
   background: var(--surface-hover);
   color: var(--ink);
@@ -7799,3 +7800,207 @@ button.graph-seed-path-node:hover { background: var(--surface-hover); }
   color: var(--ink-muted);
 }
 
+
+/* Page properties: the inputs of a page's header, or its YAML. */
+.editor-properties-popover:has(.page-properties-editor) {
+  width: min(420px, calc(100vw - 32px));
+}
+
+.page-properties-editor,
+.page-properties-other {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.page-properties-other {
+  gap: 8px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.page-properties-other > strong,
+.page-property-field > label,
+.page-property-new > label {
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.page-properties-other > .field-hint {
+  margin: 0;
+}
+
+.page-property-field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.page-properties-editor textarea {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1.5;
+  padding: 7px 10px;
+  resize: vertical;
+}
+
+.page-properties-editor textarea.is-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.page-properties-editor textarea[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.page-property-row {
+  display: grid;
+  grid-template-columns: minmax(72px, 32%) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+}
+
+.page-property-row > .field-error,
+.page-property-row > .page-property-nested ~ .page-property-field {
+  grid-column: 1 / -1;
+}
+
+.page-property-name {
+  overflow: hidden;
+  padding: 9px 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-property-nested {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  padding: 7px 10px;
+}
+
+.page-property-nested > :last-child {
+  color: var(--ink-muted);
+  font-size: 12px;
+}
+
+.page-property-add {
+  min-height: 38px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.page-property-new {
+  display: grid;
+  gap: 6px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: 10px;
+}
+
+.page-property-new-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.page-properties-problem {
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  color: var(--danger);
+  font-size: 13px;
+  padding: 8px 10px;
+}
+
+.page-properties-problem p {
+  margin: 4px 0 0;
+}
+
+.reader-description {
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.reader-properties {
+  margin: 0 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+  padding: 10px 12px;
+}
+
+.reader-properties summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+}
+
+.reader-properties-problem {
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.reader-properties dl,
+.reader-properties ol {
+  margin: 0;
+}
+
+.reader-properties > dl {
+  margin-top: 8px;
+}
+
+.reader-properties ol {
+  display: grid;
+  gap: 6px;
+  list-style: decimal;
+  padding-left: 20px;
+}
+
+.reader-properties a {
+  color: var(--accent-strong, currentColor);
+  text-decoration: underline;
+}
+
+.reader-properties dl > div {
+  display: grid;
+  grid-template-columns: min(160px, 30%) minmax(0, 1fr);
+  gap: 10px;
+  padding: 3px 0;
+}
+
+.reader-properties dl dl > div {
+  grid-template-columns: auto minmax(0, 1fr);
+  padding: 0;
+}
+
+.reader-properties dt {
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.reader-properties dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

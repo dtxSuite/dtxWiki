@@ -328,7 +328,7 @@ def test_llms_txt_serves_single_public_workspace(page_service, session_factory):
         workspace_slug="default",
         slug="llms-public",
         title="LLMS Public",
-        body_md="# LP\n\nPublic body.",
+        body_md="---\ndescription: LLMS Public summary\n---\n# LP\n\nPublic body.",
         actor_kind="human",
         actor_id="tester",
         actor_provenance="browser_session",

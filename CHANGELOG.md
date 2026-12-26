@@ -36,6 +36,32 @@
   both versions change it. A result with more than 500 unique references
   reports `reference_limit` in the preview and refuses the write with
   `reference_limit_exceeded`.
+- A Context page type is now any one-line text instead of one of ten fixed
+  values, so the `type` of an OKF document is kept as its author wrote it.
+  New pages without a type are `document`, and every edited save writes the
+  type into the frontmatter. Existing pages keep their type. REST and MCP
+  `page_type` fields accept and return any text; clients must not assume the
+  former list. The editor suggests the types used in the workspace.
+  Type filters ignore letter case, and a keyword search filtered by type no
+  longer fails when it matches a claim.
+- A Context page keeps its whole YAML header. A save writes only the edited
+  keys anew, so comments, order and keys dtxWiki does not know stay. An edited
+  list gets one item per line, and the first edit gives a header written as
+  one `{key: value}` mapping one key per line. dtxWiki no longer writes `slug`, `icon` or
+  empty lists into the header. A header that is not valid YAML is saved as
+  written with a warning. Any block between `---` lines at the top of a page
+  that holds a `key:` line is a header, also when dtxWiki knows none of its
+  keys, and is no longer shown as body text.
+- A page shows its `description` under the title and in Context lists, and its
+  other header values under Properties. The editor edits any property, or the
+  header as YAML. Version comparisons include the header, and merges combine
+  it key by key. MCP `read_concept` returns the stored document and all header
+  values; an unreadable header gives a null `frontmatter` with
+  `frontmatter_problem`. `version_status` and the page address are no longer
+  repeated inside `frontmatter`.
+- Migration `07e771bac1ce` follows `a73ab6a2ef86` and removes the database
+  rule on page types. Back up the database first: a downgrade stops once a
+  page or any of its versions uses a type outside the former list.
 - Review approval can be undone only while no other version descends from
   its published version.
 - The MCP tool contract adds the Ask warnings `llm_composer_retryable`,

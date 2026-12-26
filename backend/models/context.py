@@ -32,19 +32,8 @@ from backend.models.base import (
     UuidPrimaryKeyMixin,
     utc_now,
 )
+from backend.utils.page_frontmatter import DEFAULT_PAGE_TYPE
 
-CONTEXT_PAGE_TYPES = (
-    "overview",
-    "source",
-    "entity",
-    "concept",
-    "synthesis",
-    "comparison",
-    "decision",
-    "contradiction",
-    "query",
-    "guide",
-)
 CONTEXT_PAGE_LIFECYCLE_STATUSES = ("draft", "published", "archived")
 CONTEXT_PAGE_PUBLIC_EXPOSURE_SCOPES = ("indexed_web", "unlisted_web")
 CONTEXT_PAGE_VERSION_STATUSES = (
@@ -65,10 +54,6 @@ class ContextPage(UuidPrimaryKeyMixin, CreatedAtMixin, Base):
     __table_args__ = (
         UniqueConstraint("workspace_id", "slug", name="uq_page_ws_slug"),
         UniqueConstraint("workspace_id", "id", name="uq_context_page_workspace_id"),
-        CheckConstraint(
-            f"page_type IN ({_sql_in(CONTEXT_PAGE_TYPES)})",
-            name="context_page_page_type_check",
-        ),
         CheckConstraint(
             f"lifecycle_status IN ({_sql_in(CONTEXT_PAGE_LIFECYCLE_STATUSES)})",
             name="context_page_lifecycle_status_check",
@@ -119,7 +104,9 @@ class ContextPage(UuidPrimaryKeyMixin, CreatedAtMixin, Base):
     slug: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     current_version_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
-    page_type: Mapped[str] = mapped_column(Text, nullable=False, default="overview")
+    page_type: Mapped[str] = mapped_column(
+        Text, nullable=False, default=DEFAULT_PAGE_TYPE
+    )
     tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     aliases: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     lifecycle_status: Mapped[str] = mapped_column(
@@ -490,9 +477,7 @@ class ContextVersionHistoryParent(Base):
     version_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     parent_version_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     # An equality marker, not a reference: the conversion's first Git parent.
-    converted_parent_version_id: Mapped[UUID | None] = mapped_column(
-        Uuid(as_uuid=True)
-    )
+    converted_parent_version_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
 
 
 class ContextVersionParent(Base):

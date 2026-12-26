@@ -28,6 +28,6 @@ def test_context_page_status_constraints_are_registered_in_metadata():
         for constraint in Base.metadata.tables["context_page_version"].constraints
     }
 
-    assert "context_page_page_type_check" in page_constraints
+    assert "context_page_page_type_check" not in page_constraints
     assert "context_page_lifecycle_status_check" in page_constraints
     assert "context_page_version_status_check" in version_constraints

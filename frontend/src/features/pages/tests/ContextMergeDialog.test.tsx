@@ -20,9 +20,8 @@ const metadata = (title: string) => ({
 // Editor-authored bodies start with front matter: regions are numbered in the
 // whole source. The heading holds an emoji: one Unicode code point on the
 // server, two UTF-16 units in the browser, so reading a code-point offset as a
-// string index would cut the wrong text. The title is a front matter line, so
-// its conflict is also a region there, as the server reports it: one place
-// for the person (the title card), never a second body card.
+// string index would cut the wrong text. The server reports a title conflict as
+// a field, never as a region of the header.
 const titleLine = 'title: "Draft title"\n';
 const frontMatter = `---\n${titleLine}type: guide\n---\n`;
 // "auto line" came from the published side without overlapping anything.
@@ -39,7 +38,6 @@ function conflictPreview(): ContextMergePreview {
     block_map: [],
     result_hash: (body === keepBothBody ? "a" : "b").repeat(64),
     conflicts: [
-      { ours: titleLine, theirs: 'title: "Published title"\n', keep_both_start: 4, keep_both_end: 4 + titleLine.length, latest_start: 4, latest_end: 4 + titleLine.length },
       // Code points: "## 😀\n" is 5, "ours\ntheirs\n" is 12, "ours\n" is 5.
       { ours: "ours\n", theirs: "theirs\n", keep_both_start: at(5), keep_both_end: at(17), latest_start: at(5), latest_end: at(10) },
     ],

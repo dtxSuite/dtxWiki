@@ -41,6 +41,7 @@ def build_context_merger():
     """Compose the merge engine without leaking concrete adapters to services."""
     from backend.context_versions.adapters.block_ids import MarkdownBlockIds
     from backend.context_versions.adapters.git_merge import Libgit2TextMerge
+    from backend.context_versions.adapters.header_merge import HeaderTextMerge
     from backend.context_versions.application import ContextMergeService
 
-    return ContextMergeService(Libgit2TextMerge(), MarkdownBlockIds())
+    return ContextMergeService(HeaderTextMerge(Libgit2TextMerge()), MarkdownBlockIds())

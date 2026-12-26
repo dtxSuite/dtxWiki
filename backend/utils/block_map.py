@@ -38,9 +38,9 @@ from dataclasses import dataclass
 from hashlib import sha256
 
 from backend.utils.content_hash import content_hash
+from backend.utils.frontmatter_header import header_end_line
 from backend.utils.markdown_parser import (
     RawLine,
-    frontmatter_end_line,
     parse_markdown,
     split_raw_lines,
 )
@@ -172,7 +172,7 @@ def blocks_from_persisted_map(
     """
 
     raw_lines = split_raw_lines(body_md)
-    frontmatter_end = frontmatter_end_line([line.text for line in raw_lines])
+    frontmatter_end = header_end_line([line.text for line in raw_lines])
     cursor = 0
     resolved: list[BlockContent] = []
     for block_index, stored in enumerate(block_map):

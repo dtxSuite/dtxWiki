@@ -533,15 +533,6 @@
       "resource_kind": "Resource kind",
       "resource_type": "Resource type"
     },
-    "pageTypes": {
-      "overview": "Overview",
-      "source": "Source",
-      "entity": "Entity",
-      "concept": "Concept",
-      "synthesis": "Synthesis",
-      "comparison": "Comparison",
-      "decision": "Decision"
-    },
     "unknownWorkspace": "Workspace name unavailable"
   },
   "intentSource": {

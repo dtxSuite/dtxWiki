@@ -5349,9 +5349,9 @@ export interface components {
             body_markdown?: string | null;
             /**
              * Page Type
-             * @enum {string}
+             * @description What the page is, as one line of free text (the OKF `type`), such as `decision` or `Metric`. Use `document` when nothing more specific fits.
              */
-            page_type: "overview" | "source" | "entity" | "concept" | "synthesis" | "comparison" | "decision" | "contradiction" | "query" | "guide";
+            page_type: string;
             /** Parent Node Id */
             parent_node_id?: string | null;
             /**
@@ -5896,7 +5896,7 @@ export interface components {
              */
             body_markdown?: string | null;
             /** Final Page Type */
-            final_page_type?: ("overview" | "source" | "entity" | "concept" | "synthesis" | "comparison" | "decision" | "contradiction" | "query" | "guide") | null;
+            final_page_type?: string | null;
             /**
              * Final Parent Node Id
              * Format: uuid
@@ -6665,7 +6665,7 @@ export interface components {
              */
             body_md: string;
             /** Page Type */
-            page_type?: ("overview" | "source" | "entity" | "concept" | "synthesis" | "comparison" | "decision" | "contradiction" | "query" | "guide") | null;
+            page_type?: string | null;
             /** Placement Parent Node Id */
             placement_parent_node_id?: string | null;
             /** Tags */
@@ -6811,10 +6811,9 @@ export interface components {
             };
             /**
              * Page Type
-             * @default overview
-             * @enum {string}
+             * @default document
              */
-            page_type: "overview" | "source" | "entity" | "concept" | "synthesis" | "comparison" | "decision" | "contradiction" | "query" | "guide";
+            page_type: string;
             /** Parent Node Id */
             parent_node_id?: string | null;
             /** Parent Version Id */
@@ -7120,10 +7119,9 @@ export interface components {
             };
             /**
              * Page Type
-             * @default overview
-             * @enum {string}
+             * @default document
              */
-            page_type: "overview" | "source" | "entity" | "concept" | "synthesis" | "comparison" | "decision" | "contradiction" | "query" | "guide";
+            page_type: string;
             /** Parent Node Id */
             parent_node_id?: string | null;
             /** Parent Version Id */
@@ -10924,7 +10922,7 @@ export interface components {
              */
             on_stale: "conflict";
             /** Page Type */
-            page_type?: ("overview" | "source" | "entity" | "concept" | "synthesis" | "comparison" | "decision" | "contradiction" | "query" | "guide") | null;
+            page_type?: string | null;
             /**
              * Retry Only
              * @default false
@@ -11084,7 +11082,7 @@ export interface components {
             /** Aliases */
             aliases?: string[] | null;
             /** Page Type */
-            page_type?: ("overview" | "source" | "entity" | "concept" | "synthesis" | "comparison" | "decision" | "contradiction" | "query" | "guide") | null;
+            page_type?: string | null;
             /** Placement Parent Node Id */
             placement_parent_node_id?: string | null;
             /** Tags */
@@ -11122,6 +11120,8 @@ export interface components {
             /** Data */
             data?: string[];
             envelope?: components["schemas"]["RESTResultEnvelope"];
+            /** Page Types */
+            page_types?: string[];
         };
         /** PageUpdateRequest */
         PageUpdateRequest: {
@@ -11150,7 +11150,7 @@ export interface components {
              */
             on_stale: "conflict";
             /** Page Type */
-            page_type?: ("overview" | "source" | "entity" | "concept" | "synthesis" | "comparison" | "decision" | "contradiction" | "query" | "guide") | null;
+            page_type?: string | null;
             /**
              * Start From Version Id
              * @description Continue the slot of this commit. Must match base_version_id.

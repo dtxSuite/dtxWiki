@@ -185,8 +185,9 @@ describe("AskScreen", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save answer" }));
     expect(screen.getByText("confidence medium")).toBeInTheDocument();
     const pageType = screen.getByRole("combobox", { name: "Page type" });
-    expect(pageType.querySelectorAll("option")).toHaveLength(10);
-    await userEvent.selectOptions(pageType, "comparison");
+    expect(pageType).toHaveValue("document");
+    await userEvent.clear(pageType);
+    await userEvent.type(pageType, "comparison");
     await userEvent.click(screen.getByRole("button", { name: "Propose placement" }));
     expect(await screen.findByText("Ask turn 1")).toBeInTheDocument();
     // An answer that was never saved shows no promotion pill, and never the
@@ -434,13 +435,13 @@ describe("AskScreen", () => {
     expect(promotedBody).toMatchObject({
       save_mode: "append_section",
       parent_node_id: PARENT_ID,
-      page_type: "guide",
+      page_type: "document",
       title: "Needle",
     });
     expect(acceptedBody).toEqual({
       final_save_mode: "append_section",
       final_parent_node_id: PARENT_ID,
-      final_page_type: "guide",
+      final_page_type: "document",
       final_title: "Needle",
       target_page_id: "00000000-0000-4000-8000-000000000103",
       review_required: true,
@@ -2345,12 +2346,7 @@ describe("AskScreen", () => {
     const saveAnswer = screen.getByRole("button", { name: "답변 저장" });
     expect(saveAnswer).toBeInTheDocument();
     await userEvent.click(saveAnswer);
-    const pageType = screen.getByRole("combobox", { name: "페이지 유형" });
-    expect(pageType.querySelectorAll("option")).toHaveLength(10);
-    expect(pageType).toHaveTextContent("출처");
-    expect(pageType).toHaveTextContent("엔터티");
-    expect(pageType).toHaveTextContent("모순");
-    expect(pageType).toHaveTextContent("쿼리");
+    expect(screen.getByRole("combobox", { name: "페이지 유형" })).toHaveValue("document");
     expect(screen.getByRole("button", { name: "보내기" })).toBeInTheDocument();
     const railButtons = screen
       .getAllByRole("button")

@@ -57,6 +57,7 @@ export type ContextPageDetail = ContextPageSummary & {
   /** Save counter of the displayed version; a merge preview of another revision is not what is shown. */
   editing_revision?: number | null;
   body_markdown: string | null;
+  tags?: string[];
   references?: ReferenceView[];
   references_hash?: string;
   version_info: VersionInfo | null;
@@ -197,6 +198,7 @@ function toContextPageDetail(raw: BackendContextPageDetail): ContextPageDetail {
     // equivalent. version_info below is always populated, so this value is
     // not actually rendered today.
     lifecycle_status: raw.version_status ?? "draft",
+    tags: raw.tags ?? [],
     aliases: raw.aliases ?? [],
     visible_version_id: raw.visible_version_id ?? null,
     current_version_id: raw.current_version_id ?? null,

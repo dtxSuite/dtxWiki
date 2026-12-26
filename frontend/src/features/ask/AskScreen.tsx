@@ -80,10 +80,8 @@ import { fitGeneratedTitle } from "../../shared/lib/inputPolicy";
 import { searchResultHref } from "../../shared/lib/searchResultHref";
 import { isEditorRole, isWorkspaceMemberRole, workspaceRoleFor } from "../../shared/workspace/permissions";
 import { useOptionalWorkspaceContext } from "../../shared/workspace/WorkspaceContext";
-import {
-  PAGE_TYPE_OPTIONS,
-  type PageType,
-} from "../pages/pageFrontmatter";
+import { DEFAULT_PAGE_TYPE } from "../pages/pageFrontmatter";
+import { PageTypeInput } from "../pages/PageTypeInput";
 
 type AskState = {
   // null when the initial load failed before a workspace could be resolved.
@@ -242,7 +240,6 @@ type AskCopy = {
     targetPage: string;
     selectTarget: string;
     pageType: string;
-    pageTypes: Record<PageType, string>;
     requireReview: string;
     destination: string;
     newPage: string;
@@ -431,18 +428,6 @@ const ASK_COPY = {
       targetPage: "Target page",
       selectTarget: "Select target",
       pageType: "Page type",
-      pageTypes: {
-        guide: "Guide",
-        overview: "Overview",
-        source: "Source",
-        entity: "Entity",
-        concept: "Concept",
-        decision: "Decision",
-        synthesis: "Synthesis",
-        comparison: "Comparison",
-        contradiction: "Contradiction",
-        query: "Query",
-      },
       requireReview: "Require review",
       destination: "Destination",
       newPage: "New page",
@@ -628,18 +613,6 @@ const ASK_COPY = {
       targetPage: "대상 페이지",
       selectTarget: "대상 선택",
       pageType: "페이지 유형",
-      pageTypes: {
-        guide: "가이드",
-        overview: "개요",
-        source: "출처",
-        entity: "엔터티",
-        concept: "개념",
-        decision: "결정",
-        synthesis: "종합",
-        comparison: "비교",
-        contradiction: "모순",
-        query: "쿼리",
-      },
       requireReview: "리뷰 필요",
       destination: "저장 위치",
       newPage: "새 페이지",
@@ -682,7 +655,7 @@ type PlacementDraft = {
   parentId: string;
   targetPageId: string | null;
   title: string;
-  pageType: PageType;
+  pageType: string;
   reviewRequired: boolean;
 };
 
@@ -2794,6 +2767,7 @@ function AskInspector({
         parentOptions={parentOptions}
         targetOptions={targetOptions}
         turn={savingTurn}
+        workspaceId={detail?.workspace_id}
       />
     );
   }
@@ -2878,8 +2852,10 @@ function PlacementPanel({
   onCancel,
   onPropose,
   onReject,
+  workspaceId,
 }: {
   turn: AskTurnDetail;
+  workspaceId: string | undefined;
   parentOptions: TreeNodePayload[];
   targetOptions: TreeNodePayload[];
   copy: AskCopy;
@@ -2901,7 +2877,7 @@ function PlacementPanel({
   const [parentId, setParentId] = useState(defaultParent);
   const [targetPageId, setTargetPageId] = useState<string | null>(defaultTarget);
   const [title, setTitle] = useState(defaultTitle(turn, copy));
-  const [pageType, setPageType] = useState<PageType>("guide");
+  const [pageType, setPageType] = useState(DEFAULT_PAGE_TYPE);
   const [reviewRequired, setReviewRequired] = useState(
     turn.placement_confidence === "low",
   );
@@ -3022,20 +2998,16 @@ function PlacementPanel({
           </select>
         </label>
       ) : null}
-      <label className="field-stack">
+      <div className="field-stack">
         <span>{copy.placement.pageType}</span>
-        <select
+        <PageTypeInput
+          ariaLabel={copy.placement.pageType}
           disabled={actionBusy}
+          onChange={setPageType}
           value={pageType}
-          onChange={(event) => setPageType(event.target.value as PageType)}
-        >
-          {PAGE_TYPE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {copy.placement.pageTypes[option.value]}
-            </option>
-          ))}
-        </select>
-      </label>
+          workspaceId={workspaceId}
+        />
+      </div>
       <label className="field-stack checkbox-field">
         <input
           checked={reviewRequired}

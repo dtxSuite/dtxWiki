@@ -39,7 +39,10 @@ from backend.tests.utils.context_git import (
 )
 from backend.tests.utils.prepared_body import prepare_context_body
 from backend.utils.content_hash import content_hash as calculate_content_hash
-from backend.utils.page_frontmatter import upsert_page_frontmatter
+from backend.utils.frontmatter_header import edit_header
+from backend.utils.page_frontmatter import (
+    parse_page_frontmatter,
+)
 
 # One representative per REST write path: every unsafe kind is classified by
 # the shared body preparer, whose per-kind matrix lives in
@@ -839,7 +842,9 @@ def test_autosave_resumes_the_same_row_instead_of_duplicating(page_service):
         ).all()
     assert len(page_versions) == 1
     assert page_versions[0].id == UUID(first_data["version_id"])
-    assert page_versions[0].body_md == "# Second autosave\n"
+    assert (
+        parse_page_frontmatter(page_versions[0].body_md).body == "# Second autosave\n"
+    )
 
 
 def test_begin_context_edit_gives_each_author_the_same_readable_row(
@@ -996,7 +1001,7 @@ def test_editing_full_flow_begin_save_submit_publish(page_service):
     )
     assert baseline_published.status_code == 200, baseline_published.text
     assert (
-        baseline_published.json()["data"]["body_md"]
+        parse_page_frontmatter(baseline_published.json()["data"]["body_md"]).body
         == "# Full Flow Target\n\nPublished body."
     )
 
@@ -1010,7 +1015,10 @@ def test_editing_full_flow_begin_save_submit_publish(page_service):
     # Ordinary reads still select the published body for another editor.
     other_view = other_client.get(f"{pages_url(page_service)}/{page_id}").json()["data"]
     assert other_view["current_version_id"] == editing_basis_id
-    assert other_view["body_md"] == "# Full Flow Target\n\nPublished body."
+    assert (
+        parse_page_frontmatter(other_view["body_md"]).body
+        == "# Full Flow Target\n\nPublished body."
+    )
 
     saved = client.post(
         f"{pages_url(page_service)}/{page_id}/autosave",
@@ -1025,7 +1033,10 @@ def test_editing_full_flow_begin_save_submit_publish(page_service):
     )
     assert saved.status_code == 200, saved.text
     saved_data = saved.json()["data"]
-    assert saved_data["body_md"] == "# Full Flow Target\n\nEdited body."
+    assert (
+        parse_page_frontmatter(saved_data["body_md"]).body
+        == "# Full Flow Target\n\nEdited body."
+    )
     editing_version_id = saved_data["version_id"]
     assert editing_version_id != editing_basis_id
     assert saved_data["version_status"] == "draft"
@@ -1047,14 +1058,20 @@ def test_editing_full_flow_begin_save_submit_publish(page_service):
     with page_service.session_factory() as session:
         editing_row = session.get(ContextPageVersion, UUID(editing_version_id))
         current_revision = editing_row.editing_revision
-        assert editing_row.body_md == "# Full Flow Target\n\nEdited body."
+        assert (
+            parse_page_frontmatter(editing_row.body_md).body
+            == "# Full Flow Target\n\nEdited body."
+        )
         assert editing_row.version_status == "draft"
 
     # Still invisible to the other editor -- editing, not yet submitted.
     still_hidden = other_client.get(f"{pages_url(page_service)}/{page_id}").json()[
         "data"
     ]
-    assert still_hidden["body_md"] == "# Full Flow Target\n\nPublished body."
+    assert (
+        parse_page_frontmatter(still_hidden["body_md"]).body
+        == "# Full Flow Target\n\nPublished body."
+    )
 
     submitted = client.post(
         f"{pages_url(page_service)}/{page_id}/submit-for-review",
@@ -1076,7 +1093,8 @@ def test_editing_full_flow_begin_save_submit_publish(page_service):
     )
     assert reviewer_view.status_code == 200
     assert (
-        reviewer_view.json()["data"]["body_md"] == "# Full Flow Target\n\nEdited body."
+        parse_page_frontmatter(reviewer_view.json()["data"]["body_md"]).body
+        == "# Full Flow Target\n\nEdited body."
     )
 
     if review_item_id:
@@ -1121,12 +1139,18 @@ def test_editing_full_flow_begin_save_submit_publish(page_service):
     assert published.status_code == 200, published.text
     if review_item_id:
         assert store.list_heads(UUID(workspace_id))[UUID(page_id)] == selected_oid
-    assert published.json()["data"]["body_md"] == "# Full Flow Target\n\nEdited body."
+    assert (
+        parse_page_frontmatter(published.json()["data"]["body_md"]).body
+        == "# Full Flow Target\n\nEdited body."
+    )
 
     everyone_now_sees_it = other_client.get(
         f"{pages_url(page_service)}/{page_id}"
     ).json()["data"]
-    assert everyone_now_sees_it["body_md"] == "# Full Flow Target\n\nEdited body."
+    assert (
+        parse_page_frontmatter(everyone_now_sees_it["body_md"]).body
+        == "# Full Flow Target\n\nEdited body."
+    )
 
 
 def test_publish_replay_ignores_backward_audit_timestamps(page_service):
@@ -1214,10 +1238,11 @@ def test_page_first_creation_defaults_title_slug_and_allows_empty_body(page_serv
     first_data = first.json()["data"]
     assert first_data["title"] == "제목 없음"
     assert first_data["slug"] == f"p-{first_data['id']}"
-    assert first_data["body_md"] == ""
+    stored = parse_page_frontmatter(first_data["body_md"])
+    assert (stored.body, stored.page_type) == ("", "document")
     assert first_data["version_status"] == "draft"
     # The workspace-scoped REST service must use the container's extra module.
-    assert ("", UUID(first_data["workspace_id"])) in checked_bodies
+    assert (first_data["body_md"], UUID(first_data["workspace_id"])) in checked_bodies
 
     # The create response alone isn't proof the page is actually readable
     # afterward -- a stored head pointer is a separate thing from what the
@@ -1257,7 +1282,7 @@ def test_page_first_creation_defaults_title_slug_and_allows_empty_body(page_serv
         },
     )
     assert title_only.status_code == 201, title_only.text
-    assert title_only.json()["data"]["body_md"] == ""
+    assert parse_page_frontmatter(title_only.json()["data"]["body_md"]).body == ""
 
     # Tags/aliases trigger frontmatter synchronization -- the persisted
     # frontmatter's slug must match the server-assigned default, not be
@@ -1460,8 +1485,8 @@ def test_pages_api_create_list_read_update(page_service):
     assert created["aliases"] == ["Launch Plan", "Release Brief"]
     assert created["body_md"].startswith("---\n")
     assert "type: decision" in created["body_md"]
-    assert 'tags: ["release", "decision"]' in created["body_md"]
-    assert 'aliases: ["Launch Plan", "Release Brief"]' in created["body_md"]
+    assert "tags:\n  - release\n  - decision" in created["body_md"]
+    assert "aliases:\n  - Launch Plan\n  - Release Brief" in created["body_md"]
     assert created["body_md"].endswith("# Hello")
 
     list_response = client.get(pages_url(page_service))
@@ -1549,8 +1574,8 @@ def test_pages_api_create_list_read_update(page_service):
     assert updated["draft_destination_node_id"] is None
     assert updated["body_md"].startswith("---\n")
     assert "type: guide" in updated["body_md"]
-    assert "tags: []" in updated["body_md"]
-    assert 'aliases: ["Updated Alias"]' in updated["body_md"]
+    assert "tags:" not in updated["body_md"]
+    assert "aliases:\n  - Updated Alias" in updated["body_md"]
     assert updated["body_md"].endswith("# Hello v2")
     assert updated["page_type"] == "guide"
     assert updated["tags"] == []
@@ -2121,7 +2146,7 @@ def test_pages_api_metadata_only_update_writes_frontmatter_version(page_service)
     assert data["page_type"] == "decision"
     assert data["tags"] == ["policy", "release"]
     assert "type: decision" in data["body_md"]
-    assert 'tags: ["policy", "release"]' in data["body_md"]
+    assert "tags:\n  - policy\n  - release" in data["body_md"]
 
 
 def test_pages_api_partial_metadata_update_preserves_existing_tags(page_service):
@@ -2152,7 +2177,7 @@ def test_pages_api_partial_metadata_update_preserves_existing_tags(page_service)
     data = updated.json()["data"]
     assert data["page_type"] == "decision"
     assert data["tags"] == ["keep-me"]
-    assert 'tags: ["keep-me"]' in data["body_md"]
+    assert "tags:\n  - keep-me" in data["body_md"]
 
 
 def test_pages_api_update_without_metadata_syncs_existing_non_default_frontmatter(
@@ -2185,7 +2210,7 @@ def test_pages_api_update_without_metadata_syncs_existing_non_default_frontmatte
     assert data["page_type"] == "decision"
     assert data["tags"] == ["release"]
     assert "type: decision" in data["body_md"]
-    assert 'tags: ["release"]' in data["body_md"]
+    assert "tags:\n  - release" in data["body_md"]
     assert "# Rewritten without frontmatter" in data["body_md"]
 
 
@@ -2256,7 +2281,10 @@ def test_read_page_by_slug_returns_page_beyond_first_list_page(page_service):
 
     assert response.status_code == 200
     assert response.json()["data"]["id"] == oldest_page["id"]
-    assert response.json()["data"]["body_md"] == "# Slug Page 00"
+    assert (
+        parse_page_frontmatter(response.json()["data"]["body_md"]).body
+        == "# Slug Page 00"
+    )
 
 
 def test_pages_api_lists_wikilink_backlinks(page_service):
@@ -2619,7 +2647,8 @@ def test_pages_api_diffs_first_version_against_explicit_empty_baseline(page_serv
     assert diff["from_version_no"] == 0
     assert diff["to_version_no"] == 1
     assert diff["deletions"] == 0
-    assert diff["additions"] == 3
+    # The header is part of the document: four lines, then the body.
+    assert diff["additions"] == 7
     assert "+# First version" in diff["lines"]
     assert "+Every line is new." in diff["lines"]
 
@@ -2646,8 +2675,7 @@ def test_pages_api_empty_baseline_reports_metadata_only_first_version(page_servi
 
     assert response.status_code == 200
     diff = response.json()["data"]
-    assert diff["lines"] == []
-    assert diff["additions"] == 0
+    assert "+  - first" in diff["lines"]
     assert diff["deletions"] == 0
     assert diff["metadata_changes"] == [
         "title",
@@ -2748,13 +2776,8 @@ def test_pages_api_signals_metadata_only_diff(page_service):
     created = create_published_page(
         client, page_service, title="Old title", body_md="# Shared body", tags=["old"]
     )
-    body = upsert_page_frontmatter(
-        "# Shared body",
-        title="New title",
-        slug="metadata-diff",
-        page_type="overview",
-        tags=["new"],
-        aliases=[],
+    body = edit_header(
+        "# Shared body", {"title": "New title", "type": "document", "tags": ["new"]}
     )
     with page_service.session_factory.begin() as session:
         page = session.get(ContextPage, UUID(created["id"]))
@@ -2793,9 +2816,10 @@ def test_pages_api_signals_metadata_only_diff(page_service):
 
     assert response.status_code == 200
     diff = response.json()["data"]
-    assert diff["lines"] == []
-    assert diff["additions"] == 0
-    assert diff["deletions"] == 0
+    assert "+title: New title" in diff["lines"]
+    assert not any(
+        "Shared body" in line[1:] for line in diff["lines"] if line[0] in "+-"
+    )
     assert diff["metadata_changes"] == ["title", "tags"]
 
 

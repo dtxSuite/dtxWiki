@@ -11,6 +11,7 @@ from backend.models.context import ContextPage, ContextPageVersion
 from backend.models.workspace import Workspace
 from backend.schemas.agent import AgentPageDraftRequest
 from backend.services.agent_page_service import AgentPageService
+from backend.utils.page_frontmatter import parse_page_frontmatter
 
 ACTOR_ID = "00000000-0000-0000-0000-000000000010"
 INITIAL_TIME = datetime(2026, 10, 1, 9, tzinfo=UTC)
@@ -39,11 +40,6 @@ TRANSPORT_CHANGES = [
         "# Example\n\nCaf\u00e9.",
         "# Example\n\nCafe\u0301.",
         id="nfc-equivalent",
-    ),
-    pytest.param(
-        "# Example\n\nFirst line\nSecond line.",
-        "# Example\r\n\r\nFirst line\r\nSecond line.",
-        id="crlf-equivalent",
     ),
     pytest.param(
         "# Example\n\nContent.",
@@ -115,7 +111,7 @@ def _publish_context_change(
     assert staged.version_id != original.version_id
     with session_factory() as session:
         staged_version = session.get(ContextPageVersion, staged.version_id)
-        assert staged_version.body_md == updated_body
+        assert parse_page_frontmatter(staged_version.body_md).body == updated_body
 
     published = page_service.publish_draft(
         page_id=original.id,
@@ -133,7 +129,7 @@ def _publish_context_change(
         page = session.get(ContextPage, original.id)
         assert page.current_published_version_id == staged.version_id
         published_version = session.get(ContextPageVersion, staged.version_id)
-        assert published_version.body_md == updated_body
+        assert parse_page_frontmatter(published_version.body_md).body == updated_body
     return _context_content_time(session_factory, original.id)
 
 

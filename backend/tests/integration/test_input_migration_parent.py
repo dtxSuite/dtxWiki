@@ -207,6 +207,7 @@ def _seed_existing_content(engine, workspace_id):
                 workspace_id=workspace_id,
                 title="Preserved context",
                 slug="preserved-context",
+                page_type="overview",
             )
         )
         connection.execute(

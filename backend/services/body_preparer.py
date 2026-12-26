@@ -17,12 +17,18 @@ from backend.domain.input_policy import (
 from backend.domain.prepared_body import PreparedBody, PreparedMetadata
 from backend.services.lint.base import LintContext, LintPolicy, LintStage
 from backend.services.lint.registry import LintRegistry
+from backend.services.lint.rules_format import (
+    ignored_type_finding,
+    unapplied_metadata_finding,
+)
 from backend.utils.content_hash import content_hash
+from backend.utils.frontmatter_header import edit_header
 from backend.utils.page_frontmatter import (
+    DEFAULT_PAGE_TYPE,
     normalize_page_aliases,
     normalize_page_tags,
+    normalize_page_type,
     parse_page_frontmatter,
-    upsert_page_frontmatter,
     validate_frontmatter_input,
     validate_page_markdown_input,
 )
@@ -177,8 +183,9 @@ class BodyPreparer:
 
         metadata = PreparedMetadata()
         metadata_overrides: tuple[dict, ...] = ()
+        unapplied = ""
         if input.metadata is not None:
-            body, metadata, metadata_overrides = self._sync_metadata(input)
+            body, metadata, metadata_overrides, unapplied = self._sync_metadata(input)
 
         policy = self.policy_factory(ctx.workspace)
         lint_ctx = LintContext(
@@ -275,6 +282,18 @@ class BodyPreparer:
             )
             for finding in rule.check_body(body, lint_ctx)
         )
+        if (
+            input.metadata is not None
+            and metadata.page_type is not None
+            and parse_page_frontmatter(body).type_ignored
+        ):
+            findings += (
+                ignored_type_finding(getattr(ctx.page, "id", None), metadata.page_type),
+            )
+        if unapplied:
+            findings += (
+                unapplied_metadata_finding(getattr(ctx.page, "id", None), unapplied),
+            )
         return PreparedBody(
             body,
             content_hash(body),
@@ -290,7 +309,7 @@ class BodyPreparer:
     @staticmethod
     def _sync_metadata(
         input: BodyInput,
-    ) -> tuple[str, PreparedMetadata, tuple[dict, ...]]:
+    ) -> tuple[str, PreparedMetadata, tuple[dict, ...], str]:
         authored = input.metadata
         fallback = input.fallback_metadata or PreparedMetadata()
         parsed = parse_page_frontmatter(input.body_md)
@@ -330,8 +349,8 @@ class BodyPreparer:
             parsed.page_type,
             baseline.page_type if baseline else None,
             fallback.page_type,
-            "overview",
-            lambda value: value,
+            DEFAULT_PAGE_TYPE,
+            normalize_page_type,
         )
         tags = resolve(
             "tags",
@@ -351,32 +370,44 @@ class BodyPreparer:
             [],
             normalize_page_aliases,
         )
-        meaningful_fallback = (
-            (fallback.page_type is not None and fallback.page_type != "overview")
-            or bool(normalize_page_tags(fallback.tags))
-            or bool(normalize_page_aliases(fallback.aliases))
+        edited = (
+            baseline is None
+            or input.body_md != input.baseline_body_md
+            or (title, page_type, tags, aliases)
+            != (fallback.title, fallback.page_type, fallback.tags, fallback.aliases)
         )
-        body = input.body_md
-        if (
-            parsed.has_frontmatter
-            or authored.page_type is not None
-            or authored.tags is not None
-            or authored.aliases is not None
-            or meaningful_fallback
+        changes: dict[str, str | list[str]] = {}
+        if title != parsed.title:
+            changes["title"] = title
+        # An unusable type stays as written while the page keeps the type it has.
+        if page_type != parsed.page_type and not (
+            parsed.type_ignored and page_type in {fallback.page_type, DEFAULT_PAGE_TYPE}
         ):
-            body = upsert_page_frontmatter(
-                body,
-                title=title,
-                slug=authored.slug,
-                page_type=page_type,
-                tags=tags,
-                aliases=aliases,
-            )
-            parsed = parse_page_frontmatter(body)
-            page_type = page_type or parsed.page_type
-            tags = tags if tags is not None else parsed.tags
-            aliases = aliases if aliases is not None else parsed.aliases
-        return body, PreparedMetadata(page_type, tags, aliases, title), tuple(overrides)
+            changes["type"] = page_type
+        if tags != (parsed.tags or []):
+            changes["tags"] = tags
+        if aliases != (parsed.aliases or []):
+            changes["aliases"] = aliases
+        body = input.body_md
+        unapplied = ""
+        if edited:
+            changed = edit_header(body, changes)
+            if changed is not None:
+                body = changed
+            elif parsed.header.problem is None:
+                # The header is the source: what it could not take did not
+                # happen. (An unreadable header has its own finding.)
+                unapplied = ", ".join(changes)
+                title = parsed.title or fallback.title or title
+                page_type = parsed.page_type or fallback.page_type or page_type
+                tags = parsed.tags if parsed.tags is not None else fallback.tags or []
+                aliases = (
+                    parsed.aliases
+                    if parsed.aliases is not None
+                    else fallback.aliases or []
+                )
+        metadata = PreparedMetadata(page_type, tags, aliases, title)
+        return body, metadata, tuple(overrides), unapplied
 
 
 def _normalize_title(value: str) -> str | None:

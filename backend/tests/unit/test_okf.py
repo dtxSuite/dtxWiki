@@ -15,9 +15,9 @@ from backend.services.okf import (
     render_frontmatter,
 )
 from backend.services.page_service import sync_page_projections
+from backend.utils.frontmatter_header import edit_header
 from backend.utils.page_frontmatter import (
     derive_nav_description,
-    upsert_page_frontmatter,
 )
 
 pytestmark = pytest.mark.unit
@@ -118,23 +118,9 @@ def test_derive_nav_description_is_frontmatter_aware():
     the closing ``---``) must yield the FIRST paragraph, and a
     single-paragraph page must not come back empty."""
 
-    body = upsert_page_frontmatter(
-        "First para.\n\nSecond para.",
-        title="T",
-        slug="t",
-        page_type="concept",
-        tags=[],
-        aliases=[],
-    )
+    body = edit_header("First para.\n\nSecond para.", {"title": "T", "type": "concept"})
     assert derive_nav_description(body) == "First para."
-    single = upsert_page_frontmatter(
-        "Only one paragraph.",
-        title="T",
-        slug="t",
-        page_type="concept",
-        tags=[],
-        aliases=[],
-    )
+    single = edit_header("Only one paragraph.", {"title": "T", "type": "concept"})
     assert derive_nav_description(single) == "Only one paragraph."
 
 

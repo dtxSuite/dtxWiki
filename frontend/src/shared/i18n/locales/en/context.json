@@ -148,6 +148,7 @@
   "labels": {
     "unset": "unset",
     "pageType": {
+      "document": "Document",
       "overview": "Overview",
       "source": "Source",
       "entity": "Entity",

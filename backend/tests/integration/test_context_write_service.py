@@ -46,6 +46,7 @@ from backend.tests.integration import test_context_media_repository as media_fix
 from backend.tests.utils.prepared_body import prepare_context_body
 from backend.utils.content_hash import content_hash as calculate_content_hash
 from backend.utils.markdown_outline import parse_outline
+from backend.utils.page_frontmatter import parse_page_frontmatter
 
 ACTOR_ID = "00000000-0000-0000-0000-000000000010"
 
@@ -338,7 +339,7 @@ def test_draft_save_allows_duplicate_logical_media_refs_and_counts_occurrences(
     with session_factory() as session:
         stored = session.get(ContextPageVersion, saved.version_id)
     assert stored is not None
-    assert stored.body_md == duplicate_body
+    assert parse_page_frontmatter(stored.body_md).body == duplicate_body
     assert usage is not None
     assert usage.reference_count == 2
 
@@ -636,8 +637,8 @@ def test_write_draft_strict_policy_allows_manual_citation_with_warning(
 def test_metadata_only_save_conflicts_on_stale_editing_revision(page_service):
     """P2.4: content_hash alone cannot catch a metadata-only change.
 
-    Two callers read the same draft. One patches only the title -- body_md
-    and content_hash never move, so the draft row is reused. A second caller
+    Two callers read the same draft. One patches only the title -- the
+    authored body never moves, so the draft row is reused. A second caller
     that read the draft BEFORE that patch and still cites the same version
     must be refused on its stale editing_revision instead of silently
     clobbering the title.
@@ -648,7 +649,10 @@ def test_metadata_only_save_conflicts_on_stale_editing_revision(page_service):
 
     first_write = _save(page_service, draft, draft.body_md, title="Patched By Browser")
     assert first_write.version_id == draft.version_id
-    assert first_write.content_hash == draft.content_hash
+    assert (
+        parse_page_frontmatter(first_write.body_md).body
+        == parse_page_frontmatter(draft.body_md).body
+    )
     assert first_write.editing_revision == stale_revision + 1
 
     with pytest.raises(PageConflictError):
@@ -901,7 +905,7 @@ def test_patch_rejects_append_that_pushes_merged_body_past_max_length(page_servi
     persisted body that exceeds the limit -- the merged result must be
     re-checked after the merge, not just its ingredients beforehand.
     """
-    near_limit_body = "# Near Limit\n\n" + ("a" * (BODY_MD_MAX_LENGTH - 100))
+    near_limit_body = "# Near Limit\n\n" + ("a" * (BODY_MD_MAX_LENGTH - 200))
     draft = _new_draft_page(page_service, "Near Limit", near_limit_body)
 
     # The body preparer re-validates the merged body; REST and MCP map this

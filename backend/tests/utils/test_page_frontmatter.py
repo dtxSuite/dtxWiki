@@ -1,16 +1,10 @@
-"""Tests for backend.utils.page_frontmatter.
+"""Reading page metadata from the YAML header and editing it in place."""
 
-Parser parity with the frontend `pageFrontmatter.ts` is a high-risk design
-property: both implementations are intentionally a strict YAML subset and
-must agree on which keys round-trip through. These tests cover the cases
-where the two parsers historically diverged or where malformed input could
-accumulate noise in `extra_lines` on every save.
-"""
+import json
+from pathlib import Path
 
-from backend.utils.page_frontmatter import (
-    parse_page_frontmatter,
-    upsert_page_frontmatter,
-)
+from backend.utils.frontmatter_header import edit_header, header_span
+from backend.utils.page_frontmatter import parse_page_frontmatter, public_page_body
 
 
 class TestParse:
@@ -75,214 +69,28 @@ class TestParse:
         assert result.aliases == ["Launch Plan", "release brief"]
         assert result.body == "Body."
 
-    def test_unknown_page_type_collapses_to_none(self) -> None:
-        body = (
-            "---\n"
-            "title: T\n"
-            "slug: t\n"
-            "type: not-a-valid-type\n"
-            "---\n"
-        )
-
-        result = parse_page_frontmatter(body)
-
-        assert result.page_type is None
+    def test_type_is_free_text_and_a_number_is_ignored(self) -> None:
+        saved = edit_header("Body", {"type": "Q&A: draft"})
+        free = parse_page_frontmatter(saved)
+        assert (free.page_type, free.type_ignored) == ("Q&A: draft", False)
+        number = parse_page_frontmatter("---\ntype: 2026\n---\n")
+        assert (number.page_type, number.type_ignored) == (None, True)
 
 
-class TestUpsertManagedKeySweep:
-    """Regression guard for the C2.5 fix.
+class TestEdit:
+    def test_an_edit_keeps_every_other_key_and_all_comments(self) -> None:
+        # The browser writes the same results: pageFrontmatter.test.ts.
+        cases = json.loads(Path("shared/fixtures/header_edits.json").read_text())
+        for case in cases:
+            assert edit_header(case["document"], case["changes"]) == case["expected"]
 
-    Before the fix, only `tags:` consumed indented continuation lines; if any
-    other managed key (`title`, `slug`, `type`) was followed by an indented
-    payload the orphan lines were re-emitted into `extra_lines` and accumulated
-    on every save. After the fix, every managed key with an empty `raw_value`
-    sweeps its indented continuation.
-    """
-
-    def test_malformed_block_payload_under_type_is_not_preserved_as_extra(
-        self,
-    ) -> None:
-        body = (
-            "---\n"
-            "title: T\n"
-            "slug: t\n"
-            "type:\n"
-            "  - bad\n"
-            "  - leftover\n"
-            "---\n"
-            "Body."
-        )
-
-        result = upsert_page_frontmatter(
-            body,
-            title="T",
-            slug="t",
-            page_type="overview",
-            tags=[],
-        )
-
-        # The orphan `- bad`/`- leftover` lines must NOT appear in the
-        # rewritten frontmatter.
-        assert "- bad" not in result
-        assert "- leftover" not in result
-
-    def test_block_scalar_payload_under_managed_key_is_not_preserved_as_extra(
-        self,
-    ) -> None:
-        body = (
-            "---\n"
-            "title: |\n"
-            "  stale title\n"
-            "  payload\n"
-            "slug: t\n"
-            "type: overview\n"
-            "---\n"
-            "Body."
-        )
-
-        result = upsert_page_frontmatter(
-            body,
-            title="Fresh title",
-            slug="t",
-            page_type="overview",
-            tags=[],
-        )
-
-        assert "stale title" not in result
-        assert "payload" not in result
-        assert 'title: "Fresh title"' in result
-
-    def test_block_tags_payload_is_swept(self) -> None:
-        body = (
-            "---\n"
-            "title: T\n"
-            "slug: t\n"
-            "type: overview\n"
-            "tags:\n"
-            "  - old\n"
-            "  - stale\n"
-            "---\n"
-            "Body."
-        )
-
-        result = upsert_page_frontmatter(
-            body,
-            title="T",
-            slug="t",
-            page_type="overview",
-            tags=["fresh"],
-        )
-
-        assert "- old" not in result
-        assert "- stale" not in result
-        assert 'tags: ["fresh"]' in result
-
-    def test_block_aliases_payload_is_swept(self) -> None:
-        body = (
-            "---\n"
-            "title: T\n"
-            "slug: t\n"
-            "type: overview\n"
-            "aliases:\n"
-            "  - Old name\n"
-            "  - Stale name\n"
-            "---\n"
-            "Body."
-        )
-
-        result = upsert_page_frontmatter(
-            body,
-            title="T",
-            slug="t",
-            page_type="overview",
-            tags=[],
-            aliases=["Fresh name"],
-        )
-
-        assert "- Old name" not in result
-        assert "- Stale name" not in result
-        assert 'aliases: ["Fresh name"]' in result
-
-    def test_unknown_keys_preserved_as_extra_lines(self) -> None:
-        body = (
-            "---\n"
-            "title: T\n"
-            "slug: t\n"
-            "type: overview\n"
-            "icon: book\n"
-            "cover: null\n"
-            "---\n"
-            "Body."
-        )
-
-        result = upsert_page_frontmatter(
-            body,
-            title="T",
-            slug="t",
-            page_type="overview",
-            tags=[],
-        )
-
-        # Unknown keys (icon, cover) must be preserved verbatim.
-        assert "icon: book" in result
-        assert "cover: null" in result
-
-    def test_round_trip_managed_metadata(self) -> None:
-        original = upsert_page_frontmatter(
-            "Body.\n",
-            title="Title One",
-            slug="title-one",
-            page_type="decision",
-            tags=["alpha", "beta"],
-            aliases=["Launch Plan"],
-        )
-
-        parsed = parse_page_frontmatter(original)
-
-        assert parsed.has_frontmatter is True
-        assert parsed.page_type == "decision"
-        assert parsed.tags == ["alpha", "beta"]
-        assert parsed.aliases == ["Launch Plan"]
-
-        re_serialized = upsert_page_frontmatter(
-            original,
-            title="Title One",
-            slug="title-one",
-            page_type="decision",
-            tags=["alpha", "beta"],
-            aliases=["Launch Plan"],
-        )
-
-        # parse(serialize(parse(md))) === parse(md)
-        re_parsed = parse_page_frontmatter(re_serialized)
-        assert re_parsed.page_type == parsed.page_type
-        assert re_parsed.tags == parsed.tags
-        assert re_parsed.aliases == parsed.aliases
-        assert re_parsed.body == parsed.body
+    def test_prose_between_rules_is_body_but_never_public(self) -> None:
+        prose = "---\nA sentence.\n---\nBody.\n"
+        assert header_span(prose) is None
+        assert public_page_body(prose) == "Body.\n"
 
 
-class TestScalarRoundTrip:
-    def test_upsert_round_trips_unicode_quotes_and_backslashes(self) -> None:
-        title = '한국어 "제목"'
-        tags = ["한글태그", "경로\\이름", '인용 "태그"']
-        aliases = ['경로 "C:\\docs"']
-
-        markdown = upsert_page_frontmatter(
-            "본문.",
-            title=title,
-            slug="unicode-metadata",
-            page_type="overview",
-            tags=tags,
-            aliases=aliases,
-        )
-        parsed = parse_page_frontmatter(markdown)
-
-        assert 'tags: ["한글태그", "경로\\\\이름", "인용 \\"태그\\""]' in markdown
-        assert "\\ud55c" not in markdown
-        assert parsed.title == title
-        assert parsed.tags == tags
-        assert parsed.aliases == aliases
-
+class TestScalars:
     def test_parses_legacy_json_escaped_unicode_scalars(self) -> None:
         markdown = "\n".join(
             [

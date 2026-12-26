@@ -3,105 +3,40 @@ import { expect, it } from "vitest";
 import type { ContextMergePreview } from "../../../shared/api/pages";
 import { customMergeResolution, mergeItems, regionResult } from "../contextMerge";
 
-// Both sides changed the last alias and the first paragraph: the merge reports
-// one region that begins in the frontmatter and runs into the body. Its body
-// part stays a place to decide; the frontmatter follows the server's merge
-// (aliases as a set).
-const head = '---\ntitle: "T"\n';
-const keepBoth = `${head}aliases: ["a"]\naliases: ["b"]\n---\n\npara ours\npara theirs\n\nend\n`;
-const latest = `${head}aliases: ["a"]\n---\n\npara ours\n\nend\n`;
-const prepared = `${head}aliases: ["a", "b"]\n---\n\npara ours\npara theirs\n\nend\n`;
-const region = {
-  ours: 'aliases: ["a"]\n---\n\npara ours\n',
-  theirs: 'aliases: ["b"]\n---\n\npara theirs\n',
-  keep_both_start: head.length,
-  keep_both_end: keepBoth.indexOf("\n\nend"),
-  latest_start: head.length,
-  latest_end: latest.indexOf("\n\nend"),
-};
-const candidate = (body: string, conflictBody: string) => ({
-  body_md: body, conflict_body_md: conflictBody, block_map: [], result_hash: "a".repeat(64),
-  page_metadata: { title: "T", page_type: "guide", tags: [], aliases: ["a", "b"], placement_parent_node_id: null },
-  conflicts: [{ ...region, keep_both_end: region.keep_both_end + 1, latest_end: region.latest_end + 1 }],
-  offset_unit: "unicode_code_points" as const,
-});
-const preview = {
-  kind: "conflict", metadata_conflicts: [], latest_side: "ours",
-  keep_both: candidate(prepared, keepBoth),
-  latest: candidate(prepared, latest),
-} as unknown as ContextMergePreview;
-
-it("keeps the body part of an overlap that begins in the frontmatter as a place", () => {
-  const items = mergeItems(preview);
-  expect(items).toHaveLength(1);
-  expect(items[0]).toMatchObject({ kind: "region", ours: "\npara ours\n", theirs: "\npara theirs\n", startLine: 6 });
-
-  // Choosing the published side replaces only the body part, under the
-  // server's merged frontmatter.
-  expect(customMergeResolution(preview, items, { [items[0].key]: { source: "theirs" } }, "keep_both")?.bodyMd)
-    .toBe(`${head}aliases: ["a", "b"]\n---\n\npara theirs\n\nend\n`);
-  // Following "latest" takes the latest text's body part.
-  expect(customMergeResolution(preview, items, {}, "latest")?.bodyMd)
-    .toBe(`${head}aliases: ["a", "b"]\n---\n\npara ours\n\nend\n`);
-});
-
-it("splits an overlap at the top of a page into a front matter place and a body place", () => {
-  // The draft has front matter with an icon line the server keeps as written;
-  // the published version is plain text. The overlap starts at the opening
-  // delimiter, which is not the line closing the front matter.
-  const draft = '---\ntitle: "T"\nicon: "lucide:star"\n---\n\npara new\n';
-  const kept = `${draft}para legacy\n\nend\n`;
-  const newest = `${draft}\nend\n`;
-  const server = '---\ntitle: "T"\nslug: s\ntype: guide\ntags: []\naliases: []\n';
-  const conflict = {
-    ours: draft, theirs: "para legacy\n",
-    keep_both_start: 0, keep_both_end: kept.indexOf("\n\nend") + 1,
-    latest_start: 0, latest_end: newest.indexOf("\n\nend") + 1,
-  };
-  const side = (body: string, conflictBody: string) => ({
-    body_md: body, conflict_body_md: conflictBody, block_map: [], result_hash: "a".repeat(64),
+it("decides a header key and a body overlap as separate places, and a key has no both", () => {
+  const document = (team: string, body: string) => `---\ntype: guide\n"담당 팀": ${team}\ntitle: T\n---\n\n${body}\nend\n`;
+  const ours = '"담당 팀": 플랫폼\n';
+  const keepBoth = document("플랫폼", "para ours\npara theirs\n");
+  const latest = document("플랫폼", "para ours\n");
+  const keyStart = keepBoth.indexOf('"담당');
+  const bodyStart = keepBoth.indexOf("para ours");
+  const conflicts = [
+    { ours, theirs: '"담당 팀": 운영\n', keep_both_start: keyStart, keep_both_end: keyStart + ours.length, latest_start: keyStart, latest_end: keyStart + ours.length },
+    { ours: "para ours\n", theirs: "para theirs\n", keep_both_start: bodyStart, keep_both_end: keepBoth.indexOf("\nend"), latest_start: bodyStart, latest_end: latest.indexOf("\nend") },
+  ];
+  const candidate = (body: string) => ({
+    body_md: body, conflict_body_md: null, block_map: [], result_hash: "a".repeat(64),
     page_metadata: { title: "T", page_type: "guide", tags: [], aliases: [], placement_parent_node_id: null },
-    conflicts: [conflict], offset_unit: "unicode_code_points" as const,
+    conflicts, offset_unit: "unicode_code_points" as const,
   });
-  const top = {
-    kind: "conflict", metadata_conflicts: [], latest_side: "ours",
-    keep_both: side(`${server}icon: "lucide:star"\n---\n\npara new\npara legacy\n\nend\n`, kept),
-    latest: side(`${server}icon: "lucide:star"\n---\n\npara new\n\nend\n`, newest),
+  const preview = {
+    kind: "conflict", metadata_conflicts: ["title"], latest_side: "ours",
+    keep_both: candidate(keepBoth), latest: candidate(latest),
   } as unknown as ContextMergePreview;
 
-  const [head, body] = mergeItems(top);
-  expect(head).toMatchObject({ part: "frontmatter", ours: 'icon: "lucide:star"\n', theirs: "" });
-  expect(body).toMatchObject({ part: "body", ours: "\npara new\n", theirs: "para legacy\n" });
-  // The published side everywhere: no icon, and no front matter text in the body.
-  expect(customMergeResolution(top, [head, body], { [head.key]: { source: "theirs" }, [body.key]: { source: "theirs" } }, "keep_both")?.bodyMd)
-    .toBe(`${server}---\npara legacy\n\nend\n`);
-  expect(customMergeResolution(top, [head, body], {}, "latest")?.bodyMd)
-    .toBe(`${server}icon: "lucide:star"\n---\n\npara new\n\nend\n`);
+  const [title, key, body] = mergeItems(preview);
+  expect(key).toMatchObject({ part: "header", name: "담당 팀", ours, theirs: '"담당 팀": 운영\n' });
+  expect(body).toMatchObject({ part: "body", startLine: 7, headings: [] });
+  if (body.kind !== "region" || key.kind !== "region") throw new Error("regions expected");
+  expect(regionResult(preview, key, { source: "method" }, "keep_both")).toBe(ours);
+  expect(regionResult(preview, body, { source: "method" }, "keep_both")).toBe("para ours\npara theirs\n");
   // An edit keeps the line ending of the result it started from.
-  if (body.kind !== "region") throw new Error("body place expected");
-  expect(regionResult(top, body, { source: "edit", value: "x", newline: false }, "latest")).toBe("x");
-  expect(regionResult(top, body, { source: "edit", value: "x", newline: true }, "latest")).toBe("x\n");
-  // A result ending in a blank line keeps it through an unchanged edit.
-  expect(regionResult(top, body, { source: "edit", value: "x\n", newline: true }, "latest")).toBe("x\n\n");
-});
+  expect(regionResult(preview, body, { source: "edit", value: "x\n", newline: true }, "latest")).toBe("x\n\n");
 
-it("never makes a place of front matter lines the server writes itself, block lists included", () => {
-  // Only an indented alias entry differs: the server owns it (the aliases
-  // block) and merges aliases as a set, so there is nothing to decide.
-  const kept = '---\ntitle: "T"\naliases:\n  - a\n  - b\n  - c\n---\n\nbody\n';
-  const conflict = {
-    ours: "  - b\n", theirs: "  - c\n",
-    keep_both_start: kept.indexOf("  - b"), keep_both_end: kept.indexOf("---\n\nbody"),
-    latest_start: kept.indexOf("  - b"), latest_end: kept.indexOf("  - c"),
-  };
-  const side = (conflictBody: string) => ({
-    body_md: conflictBody, conflict_body_md: conflictBody, block_map: [], result_hash: "a".repeat(64),
-    page_metadata: { title: "T", page_type: "guide", tags: [], aliases: ["a", "b", "c"], placement_parent_node_id: null },
-    conflicts: [conflict], offset_unit: "unicode_code_points" as const,
+  const chosen = { [title.key]: { source: "edit" as const, value: "새 제목" }, [key.key]: { source: "theirs" as const }, [body.key]: { source: "theirs" as const } };
+  expect(customMergeResolution(preview, [title, key, body], chosen, "keep_both")).toMatchObject({
+    bodyMd: document("운영", "para theirs\n").replace("title: T", "title: 새 제목"),
+    pageMetadata: { title: "새 제목" },
   });
-  const blockList = {
-    kind: "conflict", metadata_conflicts: [], latest_side: "ours",
-    keep_both: side(kept), latest: side(kept.replace("  - c\n", "")),
-  } as unknown as ContextMergePreview;
-  expect(mergeItems(blockList)).toEqual([]);
+  expect(customMergeResolution(preview, [title, key, body], {}, "latest")?.bodyMd).toBe(latest);
 });

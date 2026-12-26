@@ -64,10 +64,10 @@ from backend.utils.block_map import (
     serialize_blocks,
 )
 from backend.utils.content_hash import content_hash as _normalized_content_hash
+from backend.utils.frontmatter_header import header_end_line
 from backend.utils.markdown_outline import Outline, Section
 from backend.utils.markdown_parser import (
     RawLine,
-    frontmatter_end_line,
     parse_markdown,
     split_raw_lines,
 )
@@ -673,7 +673,7 @@ def _exact_only_regions(
     if cached is not None:
         return cached
     regions: list[tuple[str, int, int]] = []
-    frontmatter_end = frontmatter_end_line([line.text for line in context.raw_lines()])
+    frontmatter_end = header_end_line([line.text for line in context.raw_lines()])
     if frontmatter_end is not None:
         regions.append(("frontmatter", 0, context.char_offset(frontmatter_end + 1)))
     for token in parse_markdown(context.body).tokens:

@@ -23,6 +23,7 @@ from backend.services.context_ingress_service import ContextIngressService
 from backend.services.context_write_service import ContextWriteService
 from backend.services.okf import import_okf_bundle
 from backend.tests.utils.context_git import save_then_publish
+from backend.utils.page_frontmatter import parse_page_frontmatter
 
 ACTOR_ID = "00000000-0000-0000-0000-000000000010"
 RAW = "# Golden\n\n* item\n\n\n\nend   \n"
@@ -34,7 +35,8 @@ def _assert_stored(session_factory, version_id, expected, label):
     with session_factory() as session:
         version = session.get(ContextPageVersion, version_id)
         assert version is not None, label
-        assert version.body_md.encode("utf-8") == expected.encode("utf-8"), label
+        authored = parse_page_frontmatter(version.body_md).body
+        assert authored.encode("utf-8") == expected.encode("utf-8"), label
 
 
 def _published(page_service, slug, body=BASE):
@@ -330,8 +332,7 @@ def test_all_body_writers_preserve_golden_persisted_bytes(
         _assert_stored(
             session_factory,
             imported.version_id,
-            f'---\ntitle: "Golden"\nslug: {slug}\ntype: concept\n'
-            "tags: []\naliases: []\n---\n" + expected,
+            expected,
             f"W12 {suffix}",
         )
 

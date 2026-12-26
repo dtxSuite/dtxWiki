@@ -428,6 +428,7 @@ def test_context_title_repair_keeps_staged_name_and_historical_body(
                 workspace_id=workspace,
                 slug="repair-title",
                 title="Old title",
+                page_type="overview",
             )
         )
         # Reflect the released schema: the current model has later Git

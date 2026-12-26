@@ -39,6 +39,7 @@ from backend.tests.utils.context_git import (
     configure_test_context_storage,
     save_then_publish,
 )
+from backend.utils.page_frontmatter import parse_page_frontmatter
 
 
 def make_service(change_audit_recorder=None) -> PageService:
@@ -80,7 +81,7 @@ def test_page_service_creates_reads_lists_and_audits_page():
     read = service.read_page(page_id=created.id)
     listed = service.list_pages(workspace_slug="default")
 
-    assert read.body_md == "# Hello"
+    assert parse_page_frontmatter(read.body_md).body == "# Hello"
     assert read.version_id == created.version_id
     assert listed.pages[0].slug == "hello"
 
@@ -450,7 +451,10 @@ def test_page_service_rejects_stale_update_without_overwriting():
         raise AssertionError("Expected stale update to raise PageConflictError")
 
     assert conflict.error_code == "context_merge_conflict"
-    assert service.read_page(page_id=created.id).body_md == "# Hello v2"
+    assert (
+        parse_page_frontmatter(service.read_page(page_id=created.id).body_md).body
+        == "# Hello v2"
+    )
 
 
 def test_page_update_finishes_every_writer_and_preserves_stale_bytes():
@@ -497,7 +501,10 @@ def test_page_update_finishes_every_writer_and_preserves_stale_bytes():
         assert set(session.scalars(select(ReviewItem.id))) == review_ids
         saved = session.get(ContextPageVersion, staged.version_id)
         assert saved.body_md == staged.body_md
-    assert service.read_page(page_id=created.id).body_md == "# Hello"
+    assert (
+        parse_page_frontmatter(service.read_page(page_id=created.id).body_md).body
+        == "# Hello"
+    )
 
     preview = service.preview_context_merge(created.id, staged.version_id)
     published = service.publish_draft(
@@ -573,7 +580,10 @@ def test_page_service_rejects_base_version_id_belonging_to_another_page():
             actor_provenance="browser_session",
         )
 
-    assert service.read_page(page_id=page_a.id).body_md == "# A"
+    assert (
+        parse_page_frontmatter(service.read_page(page_id=page_a.id).body_md).body
+        == "# A"
+    )
 
 
 def test_wikilink_pin_survives_rename_rescan_and_restore():

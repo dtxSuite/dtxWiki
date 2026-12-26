@@ -75,8 +75,8 @@ def test_context_edit_patch_fixes_final_body_and_replays_matching_receipt(
     )
     with session_factory() as session:
         stored = session.get(ContextPageVersion, patched.version_id)
-        assert stored.body_md == final_body
-        assert stored.content_hash == content_hash(final_body)
+        assert parse_page_frontmatter(stored.body_md).body == final_body
+        assert stored.content_hash == content_hash(stored.body_md)
         assert patched.body_md == stored.body_md
         assert patched.content_hash == stored.content_hash
         final_map = [dict(entry) for entry in stored.block_map]
@@ -145,7 +145,7 @@ def test_context_edit_patch_fixes_final_body_and_replays_matching_receipt(
     assert legacy_replay.changed_blocks == receipt.changed_blocks
     with session_factory() as session:
         stored = session.get(ContextPageVersion, patched.version_id)
-        assert stored.body_md == final_body
+        assert parse_page_frontmatter(stored.body_md).body == final_body
         assert stored.editing_revision == final_revision
         assert stored.block_map == final_map
 
@@ -217,15 +217,15 @@ def test_context_edit_patch_fixes_final_body_and_replays_matching_receipt(
             "operations": [
                 ReplaceTextOperation(
                     op="replace_text",
-                    old_text='title: "Patch"',
-                    new_text='title: "Patched title"',
+                    old_text="title: Patch",
+                    new_text="title: Patched title",
                 ),
                 ReplaceTextOperation(
-                    op="replace_text", old_text='tags: ["staged"]', new_text="tags: []"
+                    op="replace_text", old_text="tags:\n  - staged", new_text="tags: []"
                 ),
                 ReplaceTextOperation(
                     op="replace_text",
-                    old_text='aliases: ["Staged alias"]',
+                    old_text="aliases:\n  - Staged alias",
                     new_text="aliases: []",
                 ),
             ],

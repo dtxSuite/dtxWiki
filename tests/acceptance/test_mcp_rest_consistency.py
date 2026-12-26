@@ -165,7 +165,7 @@ def test_mcp_write_rest_read_mcp_read_loop(page_service):
     # markdown -- which is why the old `== "# Hello PoC"` assertion is not
     # simply restored here.
     assert mcp_body.startswith("---\n"), mcp_body
-    assert 'title: "Test Page"' in mcp_body, mcp_body
+    assert "title: Test Page" in mcp_body, mcp_body
     assert mcp_body.endswith("# Hello PoC"), mcp_body
 
 

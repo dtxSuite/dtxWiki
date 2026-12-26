@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from backend.schemas.citation import CitationInput
 from backend.schemas.common import DraftReviewReason, RESTErrorBody, RESTResponseBase
+from backend.schemas.context_ingress import ContextPageType
 from backend.schemas.document_reference import (
     DocumentReferenceInput,
     DocumentReferenceRemoveInput,
@@ -20,20 +21,6 @@ from backend.schemas.page import (
     PageMetadataPatch,
 )
 
-CONTEXT_PAGE_TYPES = (
-    "overview",
-    "source",
-    "entity",
-    "concept",
-    "synthesis",
-    "comparison",
-    "decision",
-    "contradiction",
-    "query",
-    "guide",
-)
-
-
 _NEEDS_REVIEW_DESCRIPTION = (
     "Reserve true for genuine exceptions that need human attention: changes that "
     "are uncertain, contradict existing content, or are high-stakes. Leave routine "
@@ -44,18 +31,7 @@ _NEEDS_REVIEW_DESCRIPTION = (
 
 class WriteDraftRequest(InputRequest):
     title: str = Field(min_length=1)
-    page_type: Literal[
-        "overview",
-        "source",
-        "entity",
-        "concept",
-        "synthesis",
-        "comparison",
-        "decision",
-        "contradiction",
-        "query",
-        "guide",
-    ]
+    page_type: ContextPageType
     body_markdown: str = Field(min_length=1, max_length=BODY_MD_MAX_LENGTH)
     citations: list[CitationInput] = Field(default_factory=list)
     reason: str = Field(min_length=1)

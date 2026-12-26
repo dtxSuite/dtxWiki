@@ -1,12 +1,17 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from backend.schemas.common import RESTResponseBase
 from backend.schemas.input_policy import InputRequest
 from backend.schemas.read import TreePathEntry
+from backend.utils.page_frontmatter import (
+    DEFAULT_PAGE_TYPE,
+    PAGE_TYPE_MAX_LENGTH,
+    normalize_page_type,
+)
 
 ContextIngressSaveMode = Literal[
     "create_page",
@@ -17,17 +22,18 @@ ContextIngressSaveMode = Literal[
 ]
 ContextIngressStatus = Literal["proposed", "accepted", "rejected", "superseded"]
 PlacementConfidence = Literal["high", "medium", "low"]
-ContextPageType = Literal[
-    "overview",
-    "source",
-    "entity",
-    "concept",
-    "synthesis",
-    "comparison",
-    "decision",
-    "contradiction",
-    "query",
-    "guide",
+ContextPageType = Annotated[
+    str,
+    AfterValidator(normalize_page_type),
+    Field(
+        min_length=1,
+        max_length=PAGE_TYPE_MAX_LENGTH,
+        description=(
+            "What the page is, as one line of free text (the OKF `type`), such as "
+            f"`decision` or `Metric`. Use `{DEFAULT_PAGE_TYPE}` when nothing "
+            "more specific fits."
+        ),
+    ),
 ]
 
 

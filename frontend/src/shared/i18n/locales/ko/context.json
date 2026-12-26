@@ -148,6 +148,7 @@
   "labels": {
     "unset": "미지정",
     "pageType": {
+      "document": "문서",
       "overview": "개요",
       "source": "출처",
       "entity": "엔터티",

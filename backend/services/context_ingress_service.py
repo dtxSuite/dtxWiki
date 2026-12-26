@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -14,7 +15,7 @@ from backend.context_media.domain import (
 )
 from backend.context_media.ports import ContextMediaRepository
 from backend.domain.input_policy import fit_generated_title, validate_text
-from backend.domain.prepared_body import PreparedBody
+from backend.domain.prepared_body import PreparedBody, PreparedMetadata
 from backend.models.ask import (
     ASK_TURN_COMPLETED,
     AskSession,
@@ -48,7 +49,12 @@ from backend.services.ask.visibility import (
     ask_turn_visible,
 )
 from backend.services.audit_service import AuditService
-from backend.services.body_preparer import BodyInput, BodyPreparer, WriteContext
+from backend.services.body_preparer import (
+    BodyInput,
+    BodyPreparer,
+    PageMetadataInput,
+    WriteContext,
+)
 from backend.services.context_lifecycle import record_metadata_snapshot
 from backend.services.page_service import refresh_page_links
 from backend.services.read_errors import (
@@ -64,6 +70,7 @@ from backend.services.tree_read import TreeReadService
 from backend.services.tree_service import ensure_primary_tree_placement
 from backend.spi.types import AI_PROVENANCES
 from backend.utils.context_version_refs import context_version_ref
+from backend.utils.page_frontmatter import is_page_type
 from backend.utils.uuid import parse_uuid_or_none
 
 
@@ -498,7 +505,20 @@ class ContextIngressService:
                 move_existing=True,
             )
         prepared = self.body_preparer.prepare(
-            BodyInput(body),
+            BodyInput(
+                body,
+                metadata=PageMetadataInput(
+                    title=page.title,
+                    slug=page.slug,
+                    page_type=request.final_page_type,
+                ),
+                fallback_metadata=PreparedMetadata(
+                    page_type=page.page_type,
+                    tags=list(page.tags or []),
+                    aliases=list(page.aliases or []),
+                    title=page.title,
+                ),
+            ),
             WriteContext(
                 actor=actor,
                 workspace=session.get(Workspace, workspace_id),
@@ -524,7 +544,8 @@ class ContextIngressService:
         )
         page.current_version_id = page.current_version_id or version.id
         page.latest_draft_version_id = version.id
-        page.page_type = request.final_page_type or page.page_type
+        if request.final_page_type is not None:
+            page.page_type = prepared.metadata.page_type
         refresh_page_links(
             session,
             page=page,
@@ -932,7 +953,15 @@ def insert_context_version(
     )
     from backend.services.context_draft_workflow import metadata_dict, metadata_for
 
-    version.page_metadata = metadata_dict(metadata_for(page))
+    version.page_metadata = metadata_dict(
+        replace(
+            metadata_for(page),
+            title=body.metadata.title,
+            page_type=body.metadata.page_type,
+            tags=tuple(body.metadata.tags),
+            aliases=tuple(body.metadata.aliases),
+        )
+    )
     return version
 
 
@@ -1035,8 +1064,8 @@ def review_required_reason(
     reasons = []
     if proposal.placement_confidence == "low":
         reasons.append("low_confidence")
-    if proposal.proposed_context_page_type == "decision" or (
-        request.final_page_type == "decision"
+    if is_page_type(proposal.proposed_context_page_type, "decision") or is_page_type(
+        request.final_page_type, "decision"
     ):
         reasons.append("page_type_decision")
     return ",".join(reasons) if reasons else None

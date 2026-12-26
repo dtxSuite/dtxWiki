@@ -29,7 +29,7 @@ describe("document references", () => {
     const visible = inlineCitationOccurrences(managed);
     expect(visible).toHaveLength(1);
     expect(managed.slice(visible[0].start, visible[0].end)).toBe(`@cite{${href}}`);
-    expect(inlineCitationOccurrences(`---\ncustom: @cite{${href}}\n---\n\nBody`)).toHaveLength(1);
+    expect(inlineCitationOccurrences(`---\ncustom: x @cite{${href}}\n---\n\nBody`)).toHaveLength(0);
   });
 
   it("numbers an address the server preview resolved and lists one that names no document", () => {

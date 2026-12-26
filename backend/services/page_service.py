@@ -175,9 +175,10 @@ from backend.utils.markdown_links import (
 )
 from backend.utils.markdown_outline import parse_outline
 from backend.utils.page_frontmatter import (
-    PAGE_TYPES,
+    DEFAULT_PAGE_TYPE,
     derive_nav_description,
     parse_page_frontmatter,
+    public_page_body,
     title_from_markdown_heading,
     validate_page_markdown_input,
 )
@@ -196,6 +197,17 @@ if TYPE_CHECKING:
 SUBMIT_CONTEXT_EDIT_ACTION = "page.submit_context_edit_for_review"
 
 _UNSET = object()
+
+
+def _with_prepared_values(metadata, prepared: PreparedBody):
+    """The stored values are the ones the prepared header states."""
+    return replace(
+        metadata,
+        title=prepared.metadata.title,
+        page_type=prepared.metadata.page_type,
+        tags=tuple(prepared.metadata.tags),
+        aliases=tuple(prepared.metadata.aliases),
+    )
 
 
 class PageServiceError(Exception):
@@ -850,7 +862,7 @@ class PageService:
             # body only, and the tags/aliases PublicPagePayload intentionally
             # drops never leak as frontmatter text (matches every internal body
             # consumer, which all parse before use).
-            public_body = parse_page_frontmatter(version.body_md).body
+            public_body = public_page_body(version.body_md)
             exposure_scope = exposure_scope_for_workspace(workspace)
             from backend.services.citation.document_references import (
                 read_document_references,
@@ -1193,6 +1205,16 @@ class PageService:
                     counts[tag] += 1
         return sorted(counts, key=lambda tag: (-counts[tag], tag.casefold()))[:limit]
 
+    def list_page_types(
+        self, workspace_id: UUID, *, actor: ActorContext | None = None
+    ) -> list[str]:
+        with self.session_factory() as session:
+            return context_page_repo.list_page_types(
+                session,
+                workspace_id=workspace_id,
+                visible_version_id=visible_context_version_expression(actor),
+            )
+
     def list_versions(
         self,
         page_id: UUID,
@@ -1321,18 +1343,26 @@ class PageService:
         from dataclasses import replace
 
         from backend.context_versions.merge import result_hash
+        from backend.services.context_draft_workflow import metadata_for
 
+        current = metadata_for(page, version)
         prepared = self._prepare_body(
             BodyInput(
                 candidate.body_md,
+                # The merge decided every value; the header is brought in line.
                 metadata=PageMetadataInput(
-                    title=candidate.metadata.title, slug=page.slug
-                ),
-                fallback_metadata=PreparedMetadata(
                     title=candidate.metadata.title,
+                    slug=page.slug,
                     page_type=candidate.metadata.page_type,
                     tags=list(candidate.metadata.tags),
                     aliases=list(candidate.metadata.aliases),
+                ),
+                # What the page has where the header cannot take a value.
+                fallback_metadata=PreparedMetadata(
+                    title=current.title,
+                    page_type=current.page_type,
+                    tags=list(current.tags),
+                    aliases=list(current.aliases),
                 ),
                 baseline_body_md=version.body_md,
                 # The merge seals each prepared candidate against its merged
@@ -1351,10 +1381,7 @@ class PageService:
                 actor_provenance=actor_provenance,
             ),
         )
-        metadata = replace(
-            candidate.metadata,
-            aliases=tuple(normalize_page_aliases(list(candidate.metadata.aliases))),
-        )
+        metadata = _with_prepared_values(candidate.metadata, prepared)
         block_map = (
             candidate.block_map
             if prepared.body == candidate.body_md
@@ -2537,12 +2564,8 @@ class PageService:
                 to_version=to_version,
             ),
             **_body_diff(
-                ""
-                if from_version is None
-                else parse_page_frontmatter(from_version.body_md).body,
-                parse_page_frontmatter(
-                    to_version.body_md if body_after is None else body_after
-                ).body,
+                "" if from_version is None else from_version.body_md,
+                to_version.body_md if body_after is None else body_after,
                 fromfile="empty" if from_version is None else f"v{from_version_no}",
                 tofile=f"v{to_version.version_no}",
             ),
@@ -2682,8 +2705,8 @@ class PageService:
             + (["references"] if references_changed else []),
             **merge_facts,
             **_body_diff(
-                parse_page_frontmatter(published.body_md).body,
-                parse_page_frontmatter(preview.clean.body_md).body,
+                published.body_md,
+                preview.clean.body_md,
                 fromfile=f"v{published.version_no}",
                 tofile="publish",
             ),
@@ -2938,7 +2961,7 @@ class PageService:
                     workspace_id=workspace.id,
                     slug=default_slug,
                     title=next_title,
-                    page_type=prepared.metadata.page_type or "overview",
+                    page_type=prepared.metadata.page_type or DEFAULT_PAGE_TYPE,
                     tags=prepared.metadata.tags or [],
                     aliases=prepared.metadata.aliases or [],
                 )
@@ -3938,7 +3961,7 @@ class PageService:
                     workspace_id=workspace.id,
                     slug=slug,
                     title=title,
-                    page_type=prepared.metadata.page_type or "overview",
+                    page_type=prepared.metadata.page_type or DEFAULT_PAGE_TYPE,
                     tags=prepared.metadata.tags or [],
                     aliases=prepared.metadata.aliases or [],
                 )
@@ -4312,7 +4335,7 @@ class PageService:
                 {
                     "title": body.metadata.title or (owner.title if owner else ""),
                     "page_type": body.metadata.page_type
-                    or (owner.page_type if owner else "overview"),
+                    or (owner.page_type if owner else DEFAULT_PAGE_TYPE),
                     "tags": list(body.metadata.tags or []),
                     "aliases": list(body.metadata.aliases or []),
                 }
@@ -4970,7 +4993,7 @@ class PageService:
                 actor_id=actor_id,
                 actor_provenance=actor_provenance,
             )
-            data = metadata_dict(metadata)
+            data = metadata_dict(_with_prepared_values(metadata, prepared))
             if block_map is not None:
                 block_map = candidate.block_map
                 if candidate.body_md != prepared.body:
@@ -6335,8 +6358,6 @@ def metadata_for_payload(
 ) -> tuple[str, list[str], list[str]]:
     parsed = parse_page_frontmatter(version.body_md)
     page_type = parsed.page_type or page.page_type
-    if page_type not in PAGE_TYPES:
-        page_type = "overview"
     tags = parsed.tags if parsed.tags is not None else list(page.tags or [])
     aliases = parsed.aliases if parsed.aliases is not None else list(page.aliases or [])
     return page_type, normalize_page_tags(tags), normalize_page_aliases(aliases)
@@ -6357,7 +6378,7 @@ def effective_metadata_for_payload(
 
 
 def _body_diff(from_body: str, to_body: str, *, fromfile: str, tofile: str) -> dict:
-    """Unified diff lines and counts between two page bodies."""
+    """Unified diff lines and counts between two pages, their headers included."""
     if len(from_body) + len(to_body) > PAGE_DIFF_MAX_INPUT_CHARS:
         raise PageDiffTooLargeError(
             "These versions are too large to compare here. Open each "
@@ -6372,14 +6393,12 @@ def _body_diff(from_body: str, to_body: str, *, fromfile: str, tofile: str) -> d
             lineterm="",
         )
     )
+    # The first two lines name the versions; a removed rule also reads "----".
+    changed = lines[2:]
     return {
         "lines": lines,
-        "additions": sum(
-            1 for line in lines if line.startswith("+") and not line.startswith("+++")
-        ),
-        "deletions": sum(
-            1 for line in lines if line.startswith("-") and not line.startswith("---")
-        ),
+        "additions": sum(1 for line in changed if line.startswith("+")),
+        "deletions": sum(1 for line in changed if line.startswith("-")),
     }
 
 

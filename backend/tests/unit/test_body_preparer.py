@@ -104,7 +104,7 @@ def test_body_preparer_is_idempotent_and_honors_injected_modules_and_policy():
     assert retained.metadata.tags == ["current"]
     changed = preparer.prepare(
         BodyInput(
-            retained.body.replace('title: "External title"', 'title: "Edited title"'),
+            retained.body.replace("title: External title", "title: Edited title"),
             metadata=PageMetadataInput(None, "prepared-page"),
             fallback_metadata=retained.metadata,
             baseline_body_md=retained.body,

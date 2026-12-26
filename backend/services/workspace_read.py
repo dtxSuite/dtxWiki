@@ -29,18 +29,15 @@ from backend.spi.tool_presentation import (
     MCP_IMAGE_UPLOAD_GUIDANCE,
 )
 from backend.spi.types import AI_PROVENANCES
+from backend.utils.page_frontmatter import DEFAULT_PAGE_TYPE
 
 CONTEXT_PAGE_TAXONOMY = [
-    ("overview", "High-level summary page"),
-    ("source", "Source-specific notes and extraction summaries"),
-    ("entity", "Named entity profile"),
-    ("concept", "Concept explanation"),
-    ("synthesis", "Synthesis across multiple sources"),
-    ("comparison", "Comparison across entities or options"),
-    ("decision", "Decision record"),
-    ("contradiction", "Conflicting evidence or claims"),
-    ("query", "Saved research query"),
-    ("guide", "Human or agent guide"),
+    (
+        DEFAULT_PAGE_TYPE,
+        "Default. Any other one-line type that names the page is also accepted, "
+        "such as decision, Metric or Playbook; reuse a type the workspace "
+        "already has when it fits.",
+    ),
 ]
 AGENT_PAGE_TAXONOMY = [
     (

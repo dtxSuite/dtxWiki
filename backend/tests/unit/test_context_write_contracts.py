@@ -13,7 +13,7 @@ from backend.schemas.page import (
 
 def test_rest_and_mcp_share_metadata_patch_validation():
     invalid_patches = [
-        {"page_type": "outside-taxonomy"},
+        {"page_type": "two\nlines"},
         {"tags": "not-a-list"},
         {"placement_parent_node_id": "not-a-uuid"},
     ]
@@ -37,7 +37,7 @@ def test_rest_and_mcp_share_metadata_patch_validation():
                 "body_md": "body",
                 "base_version_id": uuid4(),
                 "base_content_hash": "a" * 64,
-                "page_type": "outside-taxonomy",
+                "page_type": "two\nlines",
             }
         )
 

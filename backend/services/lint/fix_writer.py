@@ -32,6 +32,7 @@ from backend.services.mcp_chat.mcp_write_idempotency import (
     request_fingerprint,
 )
 from backend.services.read_errors import ReadServiceError
+from backend.utils.page_frontmatter import is_page_type
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -283,7 +284,9 @@ class LintFixWriter:
                 reason=reason,
                 needs_review=not proof,
                 force_pending_review=False,
-                risk_signals={"decision_page_type": page.page_type == "decision"},
+                risk_signals={
+                    "decision_page_type": is_page_type(page.page_type, "decision")
+                },
             )
             review = get_in_workspace(
                 session,

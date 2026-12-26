@@ -519,6 +519,7 @@ def _seed_release_data(engine, workspace_id, existing_id, now):
             id=data["source"],
             workspace_id=workspace_id,
             slug="release-source",
+            page_type="overview",
             title="Source",
         )
         _insert(
@@ -527,6 +528,7 @@ def _seed_release_data(engine, workspace_id, existing_id, now):
             id=data["target"],
             workspace_id=workspace_id,
             slug="release-target",
+            page_type="overview",
             title="Target",
         )
         _insert(
@@ -914,6 +916,7 @@ def _seed_runtime_links(engine, data):
             id=page_id,
             workspace_id=data["workspace_id"],
             slug="runtime-mixed",
+            page_type="overview",
             title="Mixed",
         )
         _insert(
@@ -1025,8 +1028,10 @@ def test_older_releases_upgrade_directly_at_startup(tmp_path, dialect):
             for statement in stamp_writes[1:]
         )
         assert current_alembic_head() in stamp_writes[-1]
-        # The snapshot creates final tables; no release migration rebuilds one.
-        assert _batch_rebuild_counts(statements) == {}
+        # The snapshot creates final tables. Only the later removal of the page
+        # type rule rebuilds one, while it is still empty.
+        rebuilt = {"context_page": 1} if dialect == "sqlite" else {}
+        assert _batch_rebuild_counts(statements) == rebuilt
         initialized_schema = _schema_snapshot(engine)
         _reset_database(engine)
 
@@ -1069,6 +1074,7 @@ def test_older_releases_upgrade_directly_at_startup(tmp_path, dialect):
                     id=source,
                     workspace_id=workspace,
                     slug="older-source",
+                    page_type="overview",
                     title="Older source",
                 )
                 _insert(
@@ -1077,6 +1083,7 @@ def test_older_releases_upgrade_directly_at_startup(tmp_path, dialect):
                     id=target,
                     workspace_id=workspace,
                     slug="older-target",
+                    page_type="overview",
                     title="Older target",
                 )
                 _insert(

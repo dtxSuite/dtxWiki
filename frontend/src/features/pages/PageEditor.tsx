@@ -236,17 +236,16 @@ import {
   summarizeMediaUploadBatches,
 } from "./mediaUploadCoordinator";
 import { clearEditorUploadSlots, countEditorUploadSlots } from "./editorUploadSlots";
+import { PageTypeInput } from "./PageTypeInput";
+import { PagePropertiesEditor } from "./PagePropertiesEditor";
 import { RelatedLinkSuggestion } from "./RelatedLinkSuggestion";
 import {
-  DEFAULT_PAGE_METADATA,
-  PAGE_TYPE_OPTIONS,
-  type PageIcon,
-  type PageMetadata,
+  DEFAULT_PAGE_TYPE,
   type PageType,
-  normalizeAliases,
-  normalizeTags,
+  editHeader,
+  headerFields,
+  headerWithFields,
   parsePageDocument,
-  serializePageDocument,
 } from "./pageFrontmatter";
 
 type PageEditorProps = {
@@ -294,7 +293,8 @@ type DraftSnapshot = {
   slug: string;
   body: string;
   destinationChange: DestinationChange | null;
-  icon: PageIcon;
+  /** The page's YAML header as its author wrote it; "" when it has none. */
+  header: string;
   pageType: PageType;
   tags: string[];
   aliases: string[];
@@ -576,10 +576,11 @@ export function PageEditor({
   const [title, setTitle] = useState("");
   const [pageSlug, setPageSlug] = useState(mode === "create" ? "" : slug);
   const [body, setBody] = useState("");
-  const [pageIcon, setPageIcon] = useState<PageIcon>(DEFAULT_PAGE_METADATA.icon);
-  const [pageType, setPageType] = useState<PageType>(DEFAULT_PAGE_METADATA.type);
-  const [tagInput, setTagInput] = useState<string[]>([]);
-  const [aliasInput, setAliasInput] = useState<string[]>([]);
+  // The header is the saved text; the values beside it are what its inputs show.
+  const [header, setHeader] = useState("");
+  const [pageType, setPageType] = useState<PageType>(DEFAULT_PAGE_TYPE);
+  const [tags, setTags] = useState<string[]>([]);
+  const [aliases, setAliases] = useState<string[]>([]);
   // Aliases run with truncateItems={false}, so an over-long entry is rejected
   // rather than silently trimmed. Without this the rejection was invisible:
   // Enter simply did nothing. CustomFormatEditor and FormatAliasGroupList
@@ -748,7 +749,6 @@ export function PageEditor({
   const splitSeparatorRef = useRef<HTMLDivElement | null>(null);
   const splitPointerIdRef = useRef<number | null>(null);
   const syncPreviewToCaretRef = useRef<(view: EditorViewType) => void>(() => {});
-  const frontmatterExtraLinesRef = useRef<string[]>([]);
   const pagesRef = useRef<PageSummary[]>([]);
   const sourceSuggestionsRef = useRef<LibraryItemSummary[]>([]);
   const pageIdRef = useRef<string | null>(null);
@@ -922,22 +922,10 @@ export function PageEditor({
   const stalePublishReloadWarningId = useId();
 
   const normalizedSlug = slugify(pageSlug);
-  const normalizedTags = useMemo(() => normalizeTags(tagInput), [tagInput]);
-  const normalizedAliases = useMemo(
-    () => normalizeAliases(aliasInput),
-    [aliasInput],
-  );
-  const aliasValidationMessage = aliasInput.some((alias) => Boolean(inputTextError(alias, 80))) ||
-    aliasInput.filter((alias) => alias.trim()).length > 32
+  const aliasValidationMessage = aliases.some((alias) => Boolean(inputTextError(alias, 80))) ||
+    aliases.filter((alias) => alias.trim()).length > 32
     ? t("editor.aliasesError", { defaultValue: "Use up to 32 aliases, each 80 characters or fewer." })
     : null;
-  const pageMetadata = useMemo<PageMetadata>(() => ({
-    aliases: normalizedAliases,
-    extraLines: frontmatterExtraLinesRef.current,
-    icon: pageIcon,
-    tags: normalizedTags,
-    type: pageType,
-  }), [normalizedAliases, normalizedTags, pageIcon, pageType]);
   const hasPendingImageUpload =
     imageUploadEntries.some((entry) => entry.status !== "succeeded") ||
     UPLOAD_PLACEHOLDER_PATTERN.test(body);
@@ -1531,13 +1519,13 @@ export function PageEditor({
   );
   const hasPersistedPage = Boolean(page);
   const currentDraft: DraftSnapshot = {
-    aliases: pageMetadata.aliases,
+    aliases,
     body,
     destinationChange,
-    icon: pageMetadata.icon,
-    pageType: pageMetadata.type,
+    header,
+    pageType,
     slug: pageSlug,
-    tags: pageMetadata.tags,
+    tags,
     title,
   };
   const hasUnsavedChanges = editorRevision > acknowledgedRevision;
@@ -1792,12 +1780,11 @@ export function PageEditor({
   }, [body]);
 
   /** Shows a server draft's content in the editor (does not mark it saved). */
-  const showEditorContent = useCallback(({ draft, metadata }: EditorContent) => {
-    frontmatterExtraLinesRef.current = metadata.extraLines;
-    setPageIcon(metadata.icon);
-    setPageType(metadata.type);
-    setTagInput(metadata.tags);
-    setAliasInput(metadata.aliases);
+  const showEditorContent = useCallback((draft: DraftSnapshot) => {
+    setHeader(draft.header);
+    setPageType(draft.pageType);
+    setTags(draft.tags);
+    setAliases(draft.aliases);
     setTitle(draft.title);
     setPageSlug(draft.slug);
     bodyRef.current = draft.body;
@@ -1808,7 +1795,7 @@ export function PageEditor({
   /** Records a draft as the last saved state the editor compares against. */
   const markEditorContentSaved = useCallback((draft: DraftSnapshot) => {
     lastSavedRef.current = draft;
-    lastSavedFingerprintRef.current = draftSaveFingerprint(draft, frontmatterExtraLinesRef.current);
+    lastSavedFingerprintRef.current = draftSaveFingerprint(draft);
   }, []);
 
   function markDraftMutation() {
@@ -2075,16 +2062,16 @@ export function PageEditor({
 
   useEffect(() => {
     latestDraftRef.current = {
-      aliases: pageMetadata.aliases,
+      aliases,
       body,
       destinationChange,
-      icon: pageMetadata.icon,
-      pageType: pageMetadata.type,
+      header,
+      pageType,
       slug: pageSlug,
-      tags: pageMetadata.tags,
+      tags,
       title,
     };
-  }, [body, destinationChange, pageMetadata, pageSlug, title]);
+  }, [aliases, body, destinationChange, header, pageSlug, pageType, tags, title]);
 
   useEffect(() => {
     if (pageLoadState === "ready" && hasContextTree && !initialContextPathExpandedRef.current) {
@@ -2142,7 +2129,7 @@ export function PageEditor({
       setPageSlug(mode === "edit" ? slug : "");
       bodyRef.current = "";
       setBody("");
-      resetPageMetadata([]);
+      resetPageMetadata();
       setDestinationChange(null);
       setPublicationState(mode === "create" ? "never-published" : "published");
       setFencePublishPrompt(null);
@@ -2214,8 +2201,8 @@ export function PageEditor({
           aliases: [],
           body: "",
           destinationChange: null,
-          icon: DEFAULT_PAGE_METADATA.icon,
-          pageType: DEFAULT_PAGE_METADATA.type,
+          header: "",
+          pageType: DEFAULT_PAGE_TYPE,
           slug: "",
           tags: [],
           title: "",
@@ -2288,7 +2275,7 @@ export function PageEditor({
           }));
         }
         showEditorContent(content);
-        markEditorContentSaved(content.draft);
+        markEditorContentSaved(content);
         acknowledgedRevisionRef.current = editorRevisionRef.current;
         setAcknowledgedRevision(editorRevisionRef.current);
       }
@@ -3085,8 +3072,7 @@ export function PageEditor({
       // plain link can still unload the page): leaving sends nothing.
       if (navigationConfirmedRef.current) return;
       const fingerprint = draftSaveFingerprint(
-        latestDraftRef.current,
-        frontmatterExtraLinesRef.current,
+        latestDraftRef.current
       );
       if (dismissalAutosaveFingerprintRef.current === fingerprint) {
         return;
@@ -3321,7 +3307,7 @@ export function PageEditor({
       title: title.trim(),
     };
     const submittedBody = authored.body;
-    const serializedBody = serializeDraftBody(authored, frontmatterExtraLinesRef.current);
+    const serializedBody = serializeDraftBody(authored);
     const inputError = inputTextError(authored.title, TITLE_MAX_LENGTH) || markdownInputError(serializedBody);
     if (inputError) {
       setStatus(inputError);
@@ -3385,9 +3371,9 @@ export function PageEditor({
     saveRequestIdRef.current = requestId;
     const dispatchedRevision = editorRevisionRef.current;
     const dispatchedDraft = authored;
-    const dispatchedFingerprint = fingerprintOf(dispatchedDraft);
+    const dispatchedFingerprint = draftSaveFingerprint(dispatchedDraft);
     const savedFingerprint = dispatchedDraft.destinationChange
-      ? fingerprintOf({ ...dispatchedDraft, destinationChange: null })
+      ? draftSaveFingerprint({ ...dispatchedDraft, destinationChange: null })
       : dispatchedFingerprint;
     const contentUnchanged =
       dispatchedFingerprint === lastSavedFingerprintRef.current &&
@@ -3418,7 +3404,7 @@ export function PageEditor({
         // An upload or reference may be creating the page already.
         const creation = createEditorPage(workspaceId, {
           title: submittedDraft.title,
-          body_md: serializeDraftBody(submittedDraft, frontmatterExtraLinesRef.current),
+          body_md: serializeDraftBody(submittedDraft),
           page_type: submittedDraft.pageType,
           tags: submittedDraft.tags,
           aliases: submittedDraft.aliases,
@@ -3455,10 +3441,7 @@ export function PageEditor({
           updateInFlightRevision(followUpRevision);
           savedPage = await autosavePage(workspaceId, created.id, {
             title: followUpDraft.title,
-            body_md: serializeDraftBody(
-              followUpDraft,
-              frontmatterExtraLinesRef.current,
-            ),
+            body_md: serializeDraftBody(followUpDraft),
             page_type: followUpDraft.pageType,
             tags: followUpDraft.tags,
             aliases: followUpDraft.aliases,
@@ -3492,6 +3475,11 @@ export function PageEditor({
         if (source === "auto") {
           return;
         }
+        const refused = titleRefused(savedDraft);
+        if (refused) {
+          setTitle(savedPage.title);
+          setStatus(t("editor.headerEditFailed"));
+        }
         // Where the editor writes now: a later result may have chosen it.
         const writing = superseded && editablePageRef.current?.id === savedPage.id ? editablePageRef.current : savedPage;
         if (!options.publish) {
@@ -3504,6 +3492,7 @@ export function PageEditor({
           setStatus(t("editor.publishHeldShared"));
           return;
         }
+        if (refused) return;
         publishRequestStarted = true;
         const publishedResult = await publishEditorPage(
           workspaceId,
@@ -3594,7 +3583,7 @@ export function PageEditor({
       targetVersionId = requestedSessionVersionId ?? saveBase.version_id;
       const payload = {
         title: submittedDraft.title,
-        body_md: serializeDraftBody(submittedDraft, frontmatterExtraLinesRef.current),
+        body_md: serializeDraftBody(submittedDraft),
         page_type: submittedDraft.pageType,
         tags: submittedDraft.tags,
         aliases: submittedDraft.aliases,
@@ -3694,13 +3683,17 @@ export function PageEditor({
       if (updated.autosave_merged && !hasLaterInput && !combinedInto) {
         const merged = editorContentOf(updated);
         showEditorContent(merged);
-        markEditorContentSaved(merged.draft);
+        markEditorContentSaved(merged);
       } else {
         lastSavedRef.current = {
           ...submittedDraft, title: updated.title, slug: updated.slug,
           destinationChange: null,
         };
         lastSavedFingerprintRef.current = savedFingerprint;
+        if (!hasLaterInput && titleRefused(submittedDraft)) {
+          setTitle(updated.title);
+          setStatus(t("editor.headerEditFailed"));
+        }
       }
       if (combinedInto) {
         // Acknowledge the write's own basis before following so that text
@@ -3755,6 +3748,7 @@ export function PageEditor({
         setStatus(t("editor.publishHeldShared"));
         return;
       }
+      if (titleRefused(submittedDraft)) return;
       publishRequestStarted = true;
       const publishedResult = await publishEditorPage(
         workspaceId,
@@ -4033,7 +4027,7 @@ export function PageEditor({
         return false;
       }
       const draft = latestDraftRef.current;
-      const serializedBody = serializeDraftBody(draft, frontmatterExtraLinesRef.current);
+      const serializedBody = serializeDraftBody(draft);
       if (markdownInputError(serializedBody)) return false;
       if (!draftDiffersFromSaved(draft)) {
         return false;
@@ -4082,7 +4076,7 @@ export function PageEditor({
   function showServerDraft(target: PagePayload) {
     const content = editorContentOf(target);
     showEditorContent(content);
-    markEditorContentSaved(content.draft);
+    markEditorContentSaved(content);
     draftBaseSnapshotRef.current = draftBaseSnapshotOf(target);
     showServerReferences(target);
   }
@@ -4114,7 +4108,7 @@ export function PageEditor({
       kind: "save",
       workspaceId,
       pageId,
-      oursBody: serializeDraftBody(latestDraftRef.current, frontmatterExtraLinesRef.current),
+      oursBody: serializeDraftBody(latestDraftRef.current),
       preview: overlap.merge_preview,
       refreshed,
       async apply(resolution) {
@@ -4138,7 +4132,7 @@ export function PageEditor({
         showEditorContent(content);
         markDraftMutation();
         rebaseOntoServerDraft(overlap);
-        const next = await saveRef.current({ source: "manual", draft: content.draft, resolveConflict: true });
+        const next = await saveRef.current({ source: "manual", draft: content, resolveConflict: true });
         if (next) askToCombine(next, true);
       },
     });
@@ -4256,7 +4250,7 @@ export function PageEditor({
       sessionVersionIdRef.current = restoredPublication.sessionVersionId;
       setPublicationState(restoredPublication.state);
       showEditorContent(content);
-      markEditorContentSaved(content.draft);
+      markEditorContentSaved(content);
       setConflict(null);
       setStalePublishState("idle");
       acknowledgeCurrentEditorRevision();
@@ -4319,28 +4313,45 @@ export function PageEditor({
     }
   }
 
-  function resetPageMetadata(tags: string[]) {
-    frontmatterExtraLinesRef.current = [];
-    setPageIcon(DEFAULT_PAGE_METADATA.icon);
-    setPageType(DEFAULT_PAGE_METADATA.type);
-    setTagInput(tags);
-    setAliasInput([]);
+  function resetPageMetadata() {
+    setHeader("");
+    setPageType(DEFAULT_PAGE_TYPE);
+    setTags([]);
+    setAliases([]);
     setTagQuery("");
     setTagSuggestions([]);
   }
 
-  function fingerprintOf(draft: DraftSnapshot) {
-    return draftSaveFingerprint(draft, frontmatterExtraLinesRef.current);
+  function draftDiffersFromSaved(draft: DraftSnapshot) {
+    return draftSaveFingerprint(draft) !== lastSavedFingerprintRef.current;
   }
 
-  function draftDiffersFromSaved(draft: DraftSnapshot) {
-    return fingerprintOf(draft) !== lastSavedFingerprintRef.current;
+  /** Writes one field into the header; false when only its YAML can change it. */
+  function editHeaderField(key: string, value: string | string[]) {
+    const next = editHeader(header, { [key]: value });
+    if (next === null) {
+      setStatus(t("editor.headerEditFailed"));
+      return false;
+    }
+    setHeader(next);
+    markDraftMutation();
+    return true;
   }
 
   function updatePageType(nextType: PageType) {
-    if (nextType === pageType) return;
-    setPageType(nextType);
+    if (nextType !== pageType && editHeaderField("type", nextType)) setPageType(nextType);
+  }
+
+  /** Takes a header edited as a whole: a value it no longer states is gone. */
+  function updateHeader(nextHeader: string) {
+    setHeader(nextHeader);
     markDraftMutation();
+    const fields = headerFields(nextHeader);
+    if (fields.problem) return;
+    setPageType(fields.type ?? DEFAULT_PAGE_TYPE);
+    setTags(fields.tags ?? []);
+    setAliases(fields.aliases ?? []);
+    if (fields.title && fields.title !== title.trim()) setTitle(fields.title);
   }
 
   function updateSlug(nextSlug: string) {
@@ -4354,14 +4365,16 @@ export function PageEditor({
   }
 
   function updateTags(nextTags: string[]) {
-    setTagInput(nextTags);
-    markDraftMutation();
+    if (!editHeaderField("tags", nextTags)) return false;
+    setTags(nextTags);
+    return true;
   }
 
   function updateAliases(nextAliases: string[]) {
-    setAliasInput(nextAliases);
+    if (!editHeaderField("aliases", nextAliases)) return false;
+    setAliases(nextAliases);
     setAliasItemError(null);
-    markDraftMutation();
+    return true;
   }
 
   function resizeSplitFromPointer(clientX: number, clientY: number) {
@@ -4763,7 +4776,7 @@ export function PageEditor({
         // A page that does not exist yet starts with the editor's text.
         base = await createEditorPage(workspaceId, {
           title: snapshot.title.trim() || undefined,
-          body_md: serializeDraftBody(snapshot, frontmatterExtraLinesRef.current),
+          body_md: serializeDraftBody(snapshot),
           page_type: snapshot.pageType, tags: snapshot.tags, aliases: snapshot.aliases,
         }).promise;
         if (!isCurrent()) return;
@@ -4772,7 +4785,7 @@ export function PageEditor({
         acknowledgeEditorRevision(dispatchedRevision);
         lastSavedRef.current = { ...snapshot, title: base.title, slug: base.slug, destinationChange: null };
         lastSavedFingerprintRef.current = draftSaveFingerprint(
-          { ...snapshot, destinationChange: null }, frontmatterExtraLinesRef.current,
+          { ...snapshot, destinationChange: null }
         );
         setPublicationState("never-published");
       }
@@ -4875,7 +4888,7 @@ export function PageEditor({
     if (!unsaved) {
       const content = editorContentOf(written);
       showEditorContent(content);
-      markEditorContentSaved(content.draft);
+      markEditorContentSaved(content);
     } else if (keptBase) {
       draftBaseSnapshotRef.current = keptBase;
     }
@@ -6353,23 +6366,47 @@ export function PageEditor({
                 </button>
               </header>
               <div className="editor-properties-popover-body">
-              <FormField
-                htmlFor="editor-tags"
-                label={t("editor.tagsAria", { defaultValue: "Tags" })}
+              <PagePropertiesEditor
+                disabled={isSaving}
+                header={draftHeader(currentDraft)}
+                onChange={updateHeader}
               >
-                <ChipInput
-                  ariaLabel={t("editor.tagsAria", { defaultValue: "Tags" })}
-                  id="editor-tags"
-                  truncateItems={false}
-                  maxItems={32}
-                  onItemTooLong={() => setStatus(inputTextError("x".repeat(49), 48))}
-                  onChange={updateTags}
-                  onQueryChange={setTagQuery}
-                  placeholder={t("editor.tagPlaceholder", { defaultValue: "+ Tag" })}
-                  suggestions={tagSuggestions}
-                  value={normalizedTags}
-                />
-              </FormField>
+                <FormField
+                  htmlFor="editor-tags"
+                  label={t("editor.tagsAria", { defaultValue: "Tags" })}
+                >
+                  <ChipInput
+                    ariaLabel={t("editor.tagsAria", { defaultValue: "Tags" })}
+                    id="editor-tags"
+                    truncateItems={false}
+                    maxItems={32}
+                    onItemTooLong={() => setStatus(inputTextError("x".repeat(49), 48))}
+                    onChange={updateTags}
+                    onQueryChange={setTagQuery}
+                    placeholder={t("editor.tagPlaceholder", { defaultValue: "+ Tag" })}
+                    suggestions={tagSuggestions}
+                    value={tags}
+                  />
+                </FormField>
+                <FormField
+                  hint={t("editor.pageTypeHint")}
+                  hintId="editor-page-type-hint"
+                  htmlFor="editor-page-type"
+                  label={t("editor.pageType", { defaultValue: "Page type" })}
+                >
+                  {(ids) => (
+                    <PageTypeInput
+                      ariaDescribedBy={ids.hintId}
+                      ariaLabel={t("editor.pageType", { defaultValue: "Page type" })}
+                      disabled={isSaving}
+                      id="editor-page-type"
+                      onChange={updatePageType}
+                      value={pageType}
+                      workspaceId={workspaceId}
+                    />
+                  )}
+                </FormField>
+              </PagePropertiesEditor>
               {mode === "create" || hasPersistedPage ? (
                 <FormField label={t("editor.destinationLabel", { defaultValue: "Destination" })}>
                   <TreePickerDropdown
@@ -6387,30 +6424,6 @@ export function PageEditor({
                   />
                 </FormField>
               ) : null}
-              <FormField
-                hint={t(`editor.pageTypes.${pageType}.description`)}
-                hintId="editor-page-type-hint"
-                htmlFor="editor-page-type"
-                label={t("editor.pageType", { defaultValue: "Page type" })}
-              >
-                {(ids) => (
-                  <select
-                    aria-describedby={ids.hintId}
-                    disabled={isSaving}
-                    id="editor-page-type"
-                    onChange={(event) => updatePageType(event.target.value as PageType)}
-                    value={pageType}
-                  >
-                    {PAGE_TYPE_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {t(`editor.pageTypes.${option.value}.label`, {
-                          defaultValue: option.label,
-                        })}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </FormField>
               <AdvancedSection
                 label={`${t("editor.advancedSettingsLabel", { defaultValue: "Advanced settings" })}${aliasValidationMessage || aliasItemError ? ` — ${t("editor.hasErrors", { defaultValue: "Has errors" })}` : ""}`}
                 open={showAdvancedProperties}
@@ -6447,7 +6460,7 @@ export function PageEditor({
                       })}
                       stripLeadingHash={false}
                       truncateItems={false}
-                      value={normalizedAliases}
+                      value={aliases}
                     />
                   )}
                 </FormField>
@@ -6861,41 +6874,19 @@ type ServerDraft = {
   tags?: string[] | null;
   aliases?: string[] | null;
 };
-type EditorContent = { draft: DraftSnapshot; metadata: PageMetadata };
 
-function editorContentOf(server: ServerDraft, destinationChange: DestinationChange | null = null): EditorContent {
-  const parsed = parsePageDocument(server.body_md, {
+function editorContentOf(server: ServerDraft, destinationChange: DestinationChange | null = null): DraftSnapshot {
+  const parsed = parsePageDocument(server.body_md, { type: server.page_type });
+  return {
     aliases: server.aliases ?? [],
+    body: parsed.body,
+    destinationChange,
+    header: parsed.header,
+    pageType: server.page_type || parsed.metadata.type,
+    slug: server.slug,
     tags: server.tags ?? [],
-    type: server.page_type as PageType,
-  });
-  const metadata = metadataFromPagePayload(parsed.metadata, server);
-  return {
-    metadata,
-    draft: {
-      aliases: metadata.aliases,
-      body: parsed.body,
-      destinationChange,
-      icon: metadata.icon,
-      pageType: metadata.type,
-      slug: server.slug,
-      tags: metadata.tags,
-      title: server.title,
-    },
+    title: server.title,
   };
-}
-
-function metadataFromPagePayload(metadata: PageMetadata, page: Pick<ServerDraft, "page_type" | "tags" | "aliases">): PageMetadata {
-  return {
-    ...metadata,
-    aliases: normalizeAliases(page.aliases ?? []),
-    tags: normalizeTags(page.tags ?? []),
-    type: supportedPageType(page.page_type) ?? metadata.type,
-  };
-}
-
-function supportedPageType(value: string): PageType | null {
-  return PAGE_TYPE_OPTIONS.some((option) => option.value === value) ? (value as PageType) : null;
 }
 
 function InlineToolbar({
@@ -7989,33 +7980,32 @@ function emptyDraft(mode: "create" | "edit", slug: string): DraftSnapshot {
     aliases: [],
     body: "",
     destinationChange: null,
-    icon: DEFAULT_PAGE_METADATA.icon,
-    pageType: DEFAULT_PAGE_METADATA.type,
+    header: "",
+    pageType: DEFAULT_PAGE_TYPE,
     slug: mode === "create" ? "" : slug,
     tags: [],
     title: "",
   };
 }
 
-function serializeDraftBody(draft: DraftSnapshot, extraLines: string[]) {
-  return serializePageDocument({
-    body: draft.body,
-    metadata: {
-      aliases: draft.aliases,
-      extraLines,
-      icon: draft.icon,
-      tags: draft.tags,
-      type: draft.pageType,
-    },
-    slug: draft.slug,
-    title: draft.title,
-  });
+function draftHeader(draft: DraftSnapshot) {
+  return headerWithFields(draft.header, { aliases: draft.aliases, tags: draft.tags, type: draft.pageType }, draft.title);
 }
 
-function draftSaveFingerprint(draft: DraftSnapshot, extraLines: string[]) {
+/** The header can hold a title in a form only its YAML can change. */
+function titleRefused(draft: DraftSnapshot) {
+  const stated = headerFields(draftHeader(draft)).title;
+  return stated !== null && stated !== draft.title.trim();
+}
+
+function serializeDraftBody(draft: DraftSnapshot) {
+  return `${draftHeader(draft)}${draft.body}`;
+}
+
+function draftSaveFingerprint(draft: DraftSnapshot) {
   return JSON.stringify({
     aliases: draft.aliases,
-    body_md: serializeDraftBody(draft, extraLines),
+    body_md: serializeDraftBody(draft),
     destination_node_id: draft.destinationChange?.nodeId ?? null,
     page_type: draft.pageType,
     tags: draft.tags,

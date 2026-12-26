@@ -236,7 +236,9 @@ describe("Chat input presentation", () => {
         <TypeChip value={value} />
         <TypeChip value={value} pageType />
       </>);
-      expect(screen.getAllByText(labels[index])).toHaveLength(2);
+      // A page type is the author's own word, so it is shown as written.
+      const shown = [...document.querySelectorAll(".mcp-chat-type-chip")].map((chip) => chip.textContent);
+      expect(shown).toEqual([labels[index], value || "—"]);
       expect(chatInputLabel(value, i18n.getFixedT(language, "chats"))).toBe(labels[index]);
       unmount();
     }

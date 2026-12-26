@@ -174,7 +174,9 @@ def test_mcp_search_read_and_list_changes_tools(page_service, actor):
 
     assert search.envelope.result_status == "succeeded"
     assert search.data.ranked_results[0].type == "context_page"
-    assert read.data["body_markdown"] == "# MCP Read Context\n\nNeedle body"
+    assert read.data["body_markdown"].endswith(
+        "\n---\n# MCP Read Context\n\nNeedle body"
+    )
     # read.data is generic JSON: this optional read projection is additive and
     # stays empty for a body without references, including after wire omission.
     from backend.mcp.protocol.wire_defaults import omit_declared_defaults
@@ -510,7 +512,6 @@ def test_read_context_outline_hides_frontmatter_and_separates_raw_hash(
                 page_service=page_service,
             )
         )
-    assert raw_pages[0].document.content_hash == raw_pages[1].document.content_hash
     assert (
         raw_pages[0].document.body_raw_sha256 != raw_pages[1].document.body_raw_sha256
     )

@@ -11,16 +11,16 @@ refer to the untouched source string.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cached_property
 
 from markdown_it import MarkdownIt
 from markdown_it.token import Token
 
+from backend.utils.frontmatter_header import header_end_line
+
 COMMONMARK = MarkdownIt("commonmark", {"html": True}).enable("table")
 
-_FRONTMATTER_DELIMITERS = {"---", "..."}
 _NEWLINE_RE = re.compile(r"\r\n|\r|\n")
 _BOM = "\ufeff"
 
@@ -101,24 +101,6 @@ def split_raw_lines(body: str) -> tuple[RawLine, ...]:
     return tuple(lines)
 
 
-def frontmatter_end_line(lines: Sequence[str]) -> int | None:
-    """Return the 0-indexed line of a leading YAML frontmatter block's
-    closing delimiter, or None if `lines` does not open with one.
-
-    Shared by markdown_outline.py and block_map.py so both exclude the same
-    lines from structural (heading/block) detection -- a `---`-delimited
-    frontmatter block's own content can otherwise misparse as a setext
-    heading underline (a line of only `-` immediately following a text-only
-    line reads as one under CommonMark's own rules).
-    """
-    if len(lines) < 2 or lines[0].removeprefix(_BOM).strip() != "---":
-        return None
-    for index, line in enumerate(lines[1:], start=1):
-        if line.strip() in _FRONTMATTER_DELIMITERS:
-            return index
-    return None
-
-
 def parse_markdown(body: str) -> ParsedMarkdown:
     """Parse one raw body through the shared structural projection.
 
@@ -131,7 +113,7 @@ def parse_markdown(body: str) -> ParsedMarkdown:
     projected = [line.text for line in raw_lines]
     if projected:
         projected[0] = projected[0].removeprefix(_BOM)
-    frontmatter_end = frontmatter_end_line(projected)
+    frontmatter_end = header_end_line(projected)
     if frontmatter_end is not None:
         projected[: frontmatter_end + 1] = [""] * (frontmatter_end + 1)
     tokens = tuple(COMMONMARK.parse("\n".join(projected)))

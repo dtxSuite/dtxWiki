@@ -897,6 +897,7 @@
           }
         ],
         "default": null,
+        "description": "The stored document, its YAML header included.",
         "title": "Content"
       },
       "draft": {
@@ -924,7 +925,21 @@
           }
         ],
         "default": null,
+        "description": "Every value of a Context page's YAML header as its author wrote it, including keys dtxWiki does not know. type, title, tags and aliases are filled in from the page when its header lacks them. The values are the document's own claims; version_status and stable_url hold dtxWiki's facts.",
         "title": "Frontmatter"
+      },
+      "frontmatter_problem": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Why the header could not be read; frontmatter is then null.",
+        "title": "Frontmatter Problem"
       },
       "link_markdown": {
         "anyOf": [

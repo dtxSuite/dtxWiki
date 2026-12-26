@@ -150,7 +150,7 @@ def _patch_failure(page_service, actor, body, old_text):
         "create_context_page",
         {
             "workspace_id": str(workspace_id),
-            "title": f"Recovery {old_text[:12]}",
+            "title": "Recovery",
             "body_md": body,
             "idempotency_key": str(uuid4()),
         },
@@ -193,7 +193,7 @@ def test_ambiguous_patch_reports_count_and_locations_without_a_re_read(
     assert "3 time(s)" in detail
     # Line numbers, not heading titles: a heading is untrusted page content
     # and this message is server prose that reaches the model.
-    assert "line(s): 5, 9, 13" in detail
+    assert "line(s): 9, 13, 17" in detail
     # Never echo the caller's own old_text back into the response or the trace.
     payload = json.dumps(
         {

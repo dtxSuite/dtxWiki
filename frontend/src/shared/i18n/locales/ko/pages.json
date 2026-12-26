@@ -210,48 +210,7 @@
     "keyboardShortcutsTitle": "키보드 단축키 (?)",
     "managePageMedia": "페이지 미디어 관리",
     "pageType": "페이지 유형",
-    "pageTypes": {
-      "overview": {
-        "label": "개요",
-        "description": "주제나 영역의 상위 요약"
-      },
-      "source": {
-        "label": "출처",
-        "description": "특정 source의 메모와 추출 요약"
-      },
-      "entity": {
-        "label": "엔터티",
-        "description": "사람·조직·제품 등 named entity profile"
-      },
-      "concept": {
-        "label": "개념",
-        "description": "하나의 개념 설명"
-      },
-      "synthesis": {
-        "label": "종합",
-        "description": "여러 source를 결합한 종합 정리"
-      },
-      "comparison": {
-        "label": "비교",
-        "description": "여러 대상·선택지 비교"
-      },
-      "decision": {
-        "label": "결정",
-        "description": "결정 내용, 근거, 결과 기록"
-      },
-      "contradiction": {
-        "label": "모순",
-        "description": "상충하는 주장·근거 정리"
-      },
-      "query": {
-        "label": "쿼리",
-        "description": "저장된 조사 질문·검색 과제"
-      },
-      "guide": {
-        "label": "가이드",
-        "description": "사람 또는 agent가 따를 절차·지침"
-      }
-    },
+    "pageTypeHint": "문서 종류를 자유롭게 적습니다. 비워 두면 document로 저장합니다.",
     "notFound": "페이지를 찾을 수 없습니다",
     "editingUnavailable": "편집할 수 없습니다",
     "editingUnavailableBody": "현재 이 페이지에서 이어 쓸 수 있는 편집본이 없습니다. 저장된 내용은 계속 읽을 수 있습니다.",
@@ -470,7 +429,8 @@
     "discardUnsavedChangesAction": "변경 버리기",
     "restartedClosedDraft": "이전 초안의 내용과 저장하지 않은 변경으로 새 초안을 시작했습니다.",
     "combinedActionRetry": "이전 초안이 합쳐졌습니다. 대상 초안을 확인하고 다시 시도하세요.",
-    "publishHeldShared": "다른 사람도 쓰는 공동 초안에 합쳐 저장했습니다. 합쳐진 내용을 확인한 뒤 다시 게시하세요."
+    "publishHeldShared": "다른 사람도 쓰는 공동 초안에 합쳐 저장했습니다. 합쳐진 내용을 확인한 뒤 다시 게시하세요.",
+    "headerEditFailed": "이 속성은 입력란에서 바꿀 수 없습니다. YAML에서 수정하세요."
   },
   "blocks": {
     "groups": {
@@ -724,5 +684,34 @@
     "selectPrompt": "목록에서 문서를 고르세요.",
     "alreadyCited": "이미 인용 [{{number}}]",
     "addressMatch": "주소로 찾음"
+  },
+  "properties": {
+    "title": "속성",
+    "count": "{{count}}개",
+    "unreadable": "문서 속성을 읽을 수 없습니다. 속성의 {{line}}번째 줄을 확인하세요.",
+    "viewLabel": "속성 편집 방식",
+    "viewFields": "입력란",
+    "description": "설명",
+    "other": "기타 속성",
+    "otherHint": "원하는 이름으로 자유롭게 추가할 수 있습니다.",
+    "name": "이름",
+    "value": "값",
+    "add": "추가",
+    "cancel": "취소",
+    "addProperty": "속성 추가",
+    "nameTaken": "“{{name}}”은(는) 이미 쓰고 있는 이름입니다.",
+    "remove": "{{name}} 삭제",
+    "edit": "편집",
+    "collapse": "접기",
+    "listCount": "목록 {{count}}개",
+    "fieldCount": "항목 {{count}}개",
+    "yamlOf": "{{name}} YAML 편집",
+    "valueUnreadable": "이 값을 읽을 수 없어 아직 저장하지 않았습니다. YAML 형식을 확인하세요.",
+    "yamlLabel": "문서 상단에 저장되는 내용",
+    "unreadableLine": "{{line}}번째 줄을 읽을 수 없습니다.",
+    "duplicateLine": "{{line}}번째 줄의 “{{name}}”이(가) 두 번 쓰였습니다.",
+    "unreadableHint": "초안은 쓴 그대로 저장되며, 고칠 때까지 입력란으로 바꿀 수 없습니다.",
+    "notHeader": "“이름: 값” 형식이 아닙니다.",
+    "notHeaderHint": "아직 저장하지 않았습니다. 각 속성을 “이름: 값”으로 쓰세요."
   }
 }

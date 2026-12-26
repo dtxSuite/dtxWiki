@@ -76,6 +76,7 @@ from backend.services.client_round_state import (
     ClientRoundStateCodec,
     ClientRoundStateError,
 )
+from backend.services.context_draft_workflow import metadata_for
 from backend.services.context_drafts import (
     list_context_drafts as list_saved_context_drafts,
 )
@@ -109,8 +110,6 @@ from backend.services.mcp_chat.mcp_context_projection import (
 from backend.services.mcp_chat.mcp_read_projection import record_served_read
 from backend.services.okf import (
     build_workspace_index_document,
-    project_context_frontmatter,
-    render_context_concept,
     render_library_concept,
     resolve_library_concept,
     resolve_workspace_slug,
@@ -137,6 +136,7 @@ from backend.utils.block_identity import heal_block_map
 from backend.utils.block_map import compute_blocks
 from backend.utils.content_hash import content_hash as calculate_content_hash
 from backend.utils.markdown_parser import RawLine, split_raw_lines
+from backend.utils.page_frontmatter import parse_page_frontmatter
 
 # v2 adds the "k" (kind) discriminator, so an outline cursor can never be
 # replayed as a section or structure-map cursor. The bump invalidates cursors
@@ -1082,21 +1082,27 @@ def read_concept(payload: dict, ctx: ToolCallContext) -> ReadConceptOutput:
             if version is None:
                 return ReadConceptOutput(envelope=error_envelope(actor, "not_found"))
         links = page_links(ctx.workspace_id, page.id, page.title)
-        content = render_context_concept(
-            page,
-            version,
-            workspace_slug=workspace_slug,
-            resource_url=links["stable_url"],
-        )
         record_served_read("context_page", page.id, version)
-        frontmatter = project_context_frontmatter(
-            page, version, workspace_slug=workspace_slug
-        )
+        content = version.body_md
+        # The header is the document's own; dtxWiki's facts are other fields.
+        parsed = parse_page_frontmatter(content)
+        problem = parsed.header.problem
+        frontmatter = None if problem else parsed.header.values
+        if frontmatter is not None:
+            metadata = metadata_for(page, version)
+            for key, value in (
+                ("type", metadata.page_type),
+                ("title", metadata.title),
+                ("tags", list(metadata.tags)),
+                ("aliases", list(metadata.aliases)),
+            ):
+                # Pages saved before their header stated these values.
+                if value and key not in frontmatter:
+                    frontmatter[key] = value
         draft = project_context_draft(session, page, version, actor)
         open_drafts = (
             project_open_drafts(session, page, actor) if request.as_of is None else None
         )
-        frontmatter["resource"] = links["stable_url"]
         neighbors = (
             _concept_neighbors(session, ctx, page, actor)
             if request.include_neighbors and request.as_of is None
@@ -1111,10 +1117,6 @@ def read_concept(payload: dict, ctx: ToolCallContext) -> ReadConceptOutput:
                 actor=actor,
                 include_mermaid=True,
             ).mermaid
-    frontmatter = {
-        key: (value.isoformat() if isinstance(value, datetime) else value)
-        for key, value in frontmatter.items()
-    }
     return ReadConceptOutput(
         envelope=ok_envelope(actor),
         status="found",
@@ -1128,6 +1130,9 @@ def read_concept(payload: dict, ctx: ToolCallContext) -> ReadConceptOutput:
         **({"open_drafts": open_drafts} if open_drafts is not None else {}),
         content=content,
         frontmatter=frontmatter,
+        frontmatter_problem=(
+            f"row {problem.row}: {problem.detail}" if problem else None
+        ),
         neighbors=neighbors,
         as_of=request.as_of,
         mermaid=mermaid,

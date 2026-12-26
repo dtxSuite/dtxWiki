@@ -35,7 +35,6 @@ from backend.repositories.search_projection import (
 from backend.repositories.workspace_scoped import (
     join_in_workspace,
     select_in_workspace,
-    where_in_workspace,
 )
 from backend.schemas.agent import SENSITIVE_AGENT_PAGE_CATEGORIES
 from backend.schemas.read import RankedResult, SearchFilters
@@ -59,6 +58,7 @@ from backend.services.retrieval.outline_location import (
     heading_location_for_query,
     public_heading_path,
 )
+from backend.utils.page_frontmatter import is_page_type
 
 logger = logging.getLogger("dtxwiki.search")
 
@@ -289,13 +289,6 @@ class KeywordRetriever:
                 else False
             ),
         ]
-        if filters.context_type:
-            conditions.append(
-                func.coalesce(
-                    ContextPageVersion.page_metadata["page_type"].as_string(),
-                    ContextPage.page_type,
-                ).in_(filters.context_type)
-            )
         if filters.status:
             conditions.append(ContextPage.lifecycle_status.in_(filters.status))
         statement = join_in_workspace(
@@ -323,6 +316,10 @@ class KeywordRetriever:
                     continue
                 version, page = selected
                 metadata = metadata_for(page, version)
+                if filters.context_type and not is_page_type(
+                    metadata.page_type, *filters.context_type
+                ):
+                    continue
                 location = heading_location_for_query(version.body_md, query)
                 results.append(
                     (
@@ -375,18 +372,6 @@ class KeywordRetriever:
                 ContextPage.lifecycle_status != "archived",
             )
         )
-        if filters.context_type:
-            statement = where_in_workspace(
-                statement,
-                ContextPageVersion,
-                workspace_id=workspace_id,
-                conditions=(
-                    func.coalesce(
-                        ContextPageVersion.page_metadata["page_type"].as_string(),
-                        ContextPage.page_type,
-                    ).in_(filters.context_type),
-                ),
-            )
         if filters.status:
             statement = statement.where(
                 ContextPage.lifecycle_status.in_(filters.status)
@@ -410,6 +395,11 @@ class KeywordRetriever:
             chosen = min(grouped[claim.id], key=lambda hit: (hit.rank, hit.rowid))
             if chosen.version_id != version.id:
                 continue
+            page_type = metadata_for(page, version).page_type
+            if filters.context_type and not is_page_type(
+                page_type, *filters.context_type
+            ):
+                continue
             location = heading_location_for_query(version.body_md, query)
             results.append(
                 (
@@ -424,7 +414,7 @@ class KeywordRetriever:
                         == page.current_published_version_id,
                         archived=claim.status != "active",
                         stable_url=format_stable_url(page.workspace_id, page.id),
-                        concept_type=metadata_for(page, version).page_type,
+                        concept_type=page_type,
                         heading_path=public_heading_path(location),
                         section_id=(
                             location.section_id if location is not None else None

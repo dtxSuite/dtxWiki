@@ -1,4 +1,5 @@
 """nav_description write-time derivation (Sprint-3 C1-T2, fixes A-1)."""
+
 import pytest
 from markdown_it import MarkdownIt
 from sqlalchemy import select
@@ -138,16 +139,9 @@ def test_insert_version_derives_from_frontmatter_stripped_body(session_factory):
     """The single-seam guarantee: any caller of insert_version gets the
     derivation, including bodies with embedded frontmatter (A-1)."""
 
-    from backend.utils.page_frontmatter import upsert_page_frontmatter
+    from backend.utils.frontmatter_header import edit_header
 
-    body = upsert_page_frontmatter(
-        "Lead paragraph.\n\nTail.",
-        title="Seam",
-        slug="seam",
-        page_type="concept",
-        tags=[],
-        aliases=[],
-    )
+    body = edit_header("Lead paragraph.\n\nTail.", {"title": "Seam", "type": "concept"})
     with session_factory.begin() as session:
         from backend.repositories.context_page_repo import insert_page
 

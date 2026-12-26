@@ -489,7 +489,7 @@ def _produce_folder_overview_tasks(session: Session, workspace_id: UUID) -> int:
             .where(
                 WorkspaceTreeNode.workspace_id == workspace_id,
                 WorkspaceTreeNode.visibility_status == "visible",
-                ContextPage.page_type == "overview",
+                func.lower(ContextPage.page_type) == "overview",
                 ContextPage.lifecycle_status != "archived",
             )
         ).all()

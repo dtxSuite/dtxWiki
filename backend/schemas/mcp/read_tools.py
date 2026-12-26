@@ -336,8 +336,23 @@ class ReadConceptOutput(BaseModel):
     )
     version_id: UUID | None = None
     version_status: str | None = None
-    content: str | None = None
-    frontmatter: dict[str, Any] | None = None
+    content: str | None = Field(
+        default=None, description="The stored document, its YAML header included."
+    )
+    frontmatter: dict[str, Any] | None = Field(
+        default=None,
+        description=(
+            "Every value of a Context page's YAML header as its author wrote it, "
+            "including keys dtxWiki does not know. type, title, tags and aliases "
+            "are filled in from the page when its header lacks them. The values are "
+            "the document's own claims; version_status and stable_url hold dtxWiki's "
+            "facts."
+        ),
+    )
+    frontmatter_problem: str | None = Field(
+        default=None,
+        description="Why the header could not be read; frontmatter is then null.",
+    )
     neighbors: ConceptNeighbors | None = None
     as_of: datetime | None = None
     mermaid: str | None = None

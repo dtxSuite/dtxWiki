@@ -152,7 +152,7 @@ describe("ChatsDetailScreen", () => {
     const technical = card.querySelector(".mcp-tool-technical-inputs")!;
     expect([...technical.querySelectorAll("dt")].map(node => node.textContent))
       .toEqual(["Constructor", "ToString", "HasOwnProperty", "Proto", "Page type"]);
-    expect(technical.querySelector(".mcp-chat-type-chip")).toHaveTextContent("Proto");
+    expect(technical.querySelector(".mcp-chat-type-chip")).toHaveTextContent("__proto__");
     expect(technical.textContent).not.toContain("returned an object");
   });
 

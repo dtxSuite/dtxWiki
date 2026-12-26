@@ -8,10 +8,11 @@ import { Dialog } from "../../shared/components/Dialog";
 import { SegmentedControl } from "../../shared/components/SegmentedControl";
 import { TreePickerDropdown } from "../../shared/components/TreePickerDropdown";
 import { formatRelativeTimestamp } from "../../shared/lib/datetime";
+import { pageTypeLabel } from "../../shared/lib/domainLabel";
 import {
   customMergeResolution,
   fieldResult,
-  frontmatterExtent,
+  headerExtent,
   itemOutcome,
   lineChanges,
   mergeItems,
@@ -30,7 +31,7 @@ import {
 } from "./contextMerge";
 import { ContextCombineSummary } from "./ContextCombineSummary";
 import { MarkdownView } from "./MarkdownView";
-import { PAGE_TYPE_OPTIONS } from "./pageFrontmatter";
+import { PageTypeInput } from "./PageTypeInput";
 
 /** The write the merge belongs to: it names the two sides and the confirm action. */
 export type ContextMergeDialogKind = "publish" | "approve" | "bring_in" | "combine" | "save";
@@ -156,13 +157,13 @@ export function ContextMergeDialog({
   const choiceOf = (item: ContextMergeItem) => choices[item.key] ?? { source: "method" as const };
   const outcomeOf = (item: ContextMergeItem) => itemOutcome(preview, item, choiceOf(item), baseMethod);
   const numberOf = (item: ContextMergeItem) => items.indexOf(item) + 1;
-  const frontmatterLines = preview.keep_both ? frontmatterExtent(mergeSourceText(preview.keep_both)).lines : 0;
+  const headerLines = preview.keep_both ? headerExtent(mergeSourceText(preview.keep_both)).lines : 0;
   const placeOf = (item: ContextMergeItem) => (
     item.kind === "field"
       ? t(`merge.fields.${item.field}`)
-      : item.part === "frontmatter"
-        ? t("merge.placeFrontmatter")
-        : item.headings.slice(-2).join(" › ") || t("merge.placeLine", { line: item.startLine - frontmatterLines })
+      : item.part === "header"
+        ? item.name ?? t("merge.placeFrontmatter")
+        : item.headings.slice(-2).join(" › ") || t("merge.placeLine", { line: item.startLine - headerLines })
   );
   const outcomeShort = (outcome: ContextMergeOutcome) => (
     outcome === "both" ? t(combine ? "merge.outcome.combined" : "merge.outcome.both")
@@ -406,9 +407,9 @@ export function ContextMergeDialog({
         </div> : null}
         <div className="context-merge-places">
           {items.length === 0 ? <p className="context-merge-hint">{t("merge.noPlaces")}</p> : null}
-          {/* The frontmatter first, as the document has it: properties, then its other lines. */}
+          {/* The header first, as the document has it. */}
           {combine && currentItem ? <MergeCard key={currentItem.key} {...cardProps(currentItem)} /> : null}
-          {!combine ? items.filter((item) => item.kind === "field" || item.part === "frontmatter").map((item) => <MergeCard key={item.key} {...cardProps(item)} />) : null}
+          {!combine ? items.filter((item) => item.kind === "field" || item.part === "header").map((item) => <MergeCard key={item.key} {...cardProps(item)} />) : null}
           {document?.blocks.map((block) => (
             block.kind === "card"
               ? <MergeCard key={block.item.key} {...cardProps(block.item)} />
@@ -634,10 +635,10 @@ function ResultPane(props: MergeCardProps & { hint: string | null; label: string
   const { t } = useTranslation("context");
   const { item, editing, blocked, hint, label, resultText } = props;
   // A delimiter line would end the front matter there and move the rest into the body.
-  const delimiterInFrontmatter = Boolean(
-    editing && item.kind === "region" && item.part === "frontmatter"
-      // Trimmed as the server trims it (Python's str.strip: Unicode spaces, NEL, separators).
-      && (editing.value ?? "").split("\n").some((line) => /^[\s\u0085\u001c-\u001f]*(---|\.\.\.)[\s\u0085\u001c-\u001f]*$/.test(line)),
+  const delimiterInHeader = Boolean(
+    editing && item.kind === "region" && item.part === "header"
+      && item.name !== null
+      && (editing.value ?? "").split("\n").some((line) => /^(---|\.\.\.)[ \t]*$/.test(line)),
   );
   return (
     <div className="context-merge-result">
@@ -650,7 +651,7 @@ function ResultPane(props: MergeCardProps & { hint: string | null; label: string
             <button className="icon-button text-button" onClick={props.onEditCancel} type="button">{t("merge.editCancel")}</button>
             <button
               className="icon-button primary"
-              disabled={(item.kind === "field" && item.field === "title" && !editing.value?.trim()) || delimiterInFrontmatter}
+              disabled={(item.kind === "field" && item.field === "title" && !editing.value?.trim()) || delimiterInHeader}
               onClick={props.onEditDone}
               type="button"
             >
@@ -666,7 +667,7 @@ function ResultPane(props: MergeCardProps & { hint: string | null; label: string
       {editing ? (
         <>
           <ResultEditor {...props} editing={editing} />
-          {delimiterInFrontmatter
+          {delimiterInHeader
             ? <p className="context-merge-hint is-error" role="alert">{t("merge.frontmatterDelimiter")}</p>
             : <p className="context-merge-hint">{item.kind === "region" ? t("merge.editHint") : t("merge.editFieldHint")}</p>}
         </>
@@ -682,7 +683,6 @@ function ResultPane(props: MergeCardProps & { hint: string | null; label: string
 
 function ResultEditor({ item, editing, onEditChange, pageId, place, workspaceId }: MergeCardProps & { editing: Editing }) {
   const { t } = useTranslation("context");
-  const { t: tPages } = useTranslation("pages");
   const label = t("merge.editLabel", { place });
   if (item.kind === "region") {
     const rows = Math.min(16, Math.max(3, (editing.value ?? "").split("\n").length + 1));
@@ -702,11 +702,7 @@ function ResultEditor({ item, editing, onEditChange, pageId, place, workspaceId 
   }
   if (item.field === "page_type") {
     return (
-      <select aria-label={label} className="context-merge-editor" onChange={(event) => onEditChange(event.target.value)} value={editing.value ?? ""}>
-        {PAGE_TYPE_OPTIONS.map((option) => (
-          <option key={option.value} value={option.value}>{tPages(`editor.pageTypes.${option.value}.label`, { defaultValue: option.label })}</option>
-        ))}
-      </select>
+      <PageTypeInput ariaLabel={label} className="context-merge-editor" onChange={onEditChange} value={editing.value ?? ""} workspaceId={workspaceId} />
     );
   }
   return <PlacementPicker onChange={onEditChange} pageId={pageId} selectedId={editing.value} workspaceId={workspaceId} />;
@@ -825,8 +821,7 @@ function RegionExcerpt({ text }: { text: string }) {
 }
 
 function FieldValue({ field, value, workspaceId }: { field: ContextMergeMetadataField; value: string | null; workspaceId: string | null }) {
-  const { t: tPages } = useTranslation("pages");
-  if (field === "page_type") return <>{value ? tPages(`editor.pageTypes.${value}.label`, { defaultValue: value }) : "—"}</>;
+  if (field === "page_type") return <>{value ? pageTypeLabel(value) : "—"}</>;
   if (field === "placement_parent_node_id") return <PlacementLabel nodeId={value} workspaceId={workspaceId} />;
   return <>{value || "—"}</>;
 }
@@ -847,7 +842,7 @@ function buildDocument(preview: ContextMergePreview, items: ContextMergeItem[], 
   const text = mergeSourceText(candidate);
   const all = text.split("\n");
   if (all[all.length - 1] === "") all.pop();
-  const start = frontmatterExtent(text).lines;
+  const start = headerExtent(text).lines;
   const regions = items.filter((item): item is BodyItem => item.kind === "region" && item.part === "body").sort((left, right) => left.startLine - right.startLine);
   let changes: ReturnType<typeof lineChanges> = null;
   if (ours !== null) {

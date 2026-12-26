@@ -88,10 +88,6 @@ type PageListResponse = {
   next_cursor: string | null;
 };
 
-type PageTagListResponse = {
-  data: string[];
-};
-
 type PageReadResponse = components["schemas"]["ContextPageDetailResponse"];
 type PageResponse = components["schemas"]["ContextPageWriteResponse"];
 
@@ -155,10 +151,18 @@ export async function listPageTags(workspaceId: string, q = "", limit = 20) {
   if (q.trim()) {
     query.set("q", q.trim());
   }
-  const response = await apiRequest<PageTagListResponse>(
+  const response = await apiRequest<components["schemas"]["PageTagListResponse"]>(
     pagesPath(workspaceId, `/tags?${query.toString()}`),
   );
-  return response.data;
+  return response.data ?? [];
+}
+
+/** Types used in the workspace, most used first. */
+export async function listPageTypes(workspaceId: string) {
+  const response = await apiRequest<components["schemas"]["PageTagListResponse"]>(
+    pagesPath(workspaceId, "/tags?limit=1"),
+  );
+  return response.page_types ?? [];
 }
 
 export async function readPage(

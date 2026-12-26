@@ -28,6 +28,7 @@ from backend.schemas.context_write import ReviewDecisionRequest
 from backend.services.mcp_chat.mcp_write_idempotency import request_fingerprint
 from backend.services.review.service import ReviewService
 from backend.utils.block_identity import compute_block_map_with_ids
+from backend.utils.page_frontmatter import parse_page_frontmatter
 
 
 @pytest.fixture
@@ -272,7 +273,10 @@ def test_repeated_updates_stay_on_one_editing_row_until_submit(page_service, act
     assert {block["id"]: block["hash"] for block in stored.block_map} == {
         block.id: block.hash for block in structure.blocks
     }
-    assert stored.body_md == f"# Hello\n\nPatched. [Self]({full_link})"
+    assert (
+        parse_page_frontmatter(stored.body_md).body
+        == f"# Hello\n\nPatched. [Self]({full_link})"
+    )
     assert patched.data.lint_report == {
         "fixes": [
             {
@@ -356,7 +360,10 @@ def test_a_whole_body_update_stores_the_map_of_its_own_body(page_service, actor)
     with page_service.session_factory() as session:
         version = session.get(ContextPageVersion, created.version_id)
         assert version is not None
-        assert version.body_md == "# Hello\n\nOne.\n\nTwo.\n\nThree."
+        assert (
+            parse_page_frontmatter(version.body_md).body
+            == "# Hello\n\nOne.\n\nTwo.\n\nThree."
+        )
         # Raises BlockMapTransitionError when the map describes another body.
         validated_block_map_for_version(version.block_map, version.body_md)
 
@@ -565,7 +572,7 @@ def test_a_patch_receipt_is_enough_to_chain_the_next_block_patch(
     assert [
         (change.line, change.context_before, change.removed, change.added)
         for change in receipt.changes
-    ] == [(3, "One", "", ", edited")]
+    ] == [(7, "One", "", ", edited")]
 
     # `two` was untouched, so the id/hash read before the first patch still
     # addresses it.
@@ -988,7 +995,7 @@ def test_a_copy_slip_is_forgiven_in_a_block_and_refused_without_one(
     assert structure.document.editing_revision == created.editing_revision
     with page_service.session_factory() as session:
         stored = session.get(ContextPageVersion, created.version_id)
-        assert stored.body_md.startswith("# Guide")
+        assert parse_page_frontmatter(stored.body_md).body.startswith("# Guide")
         assert stored.editing_revision == created.editing_revision
 
     forgiven = _patch(
@@ -1059,7 +1066,7 @@ def test_an_ai_save_never_lands_on_an_edit_begun_after_the_one_it_saw(
         from_version_id=created.version_id,
     )
     assert begun.version_id == created.version_id
-    assert begun.body_md == "# Doc\n\nAI draft text.\n"
+    assert parse_page_frontmatter(begun.body_md).body == "# Doc\n\nAI draft text.\n"
     assert begun.editing_revision == seen_by_ai
     typed = page_service.autosave_page(
         page_id=created.id,
@@ -1157,7 +1164,10 @@ def test_an_update_naming_its_edit_refuses_any_other_one(page_service, actor):
         page_service=page_service,
     )
     assert begun.envelope.result_status == "succeeded", begun.envelope
-    assert begun.data.body_md == "# Doc\n\nSaved on the first edit.\n"
+    assert (
+        parse_page_frontmatter(begun.data.body_md).body
+        == "# Doc\n\nSaved on the first edit.\n"
+    )
     assert begun.data.version_id == created.version_id
     opened = _save(
         page_service,
@@ -1188,9 +1198,9 @@ def test_an_update_naming_its_edit_refuses_any_other_one(page_service, actor):
     assert wrong_row.envelope.result_status == "conflict", wrong_row.envelope
     assert wrong_row.envelope.error_code == "context_draft_closed"
     assert f"version_id={created.version_id}" in wrong_row.envelope.error_message
-    assert _stored(page_service, second.version_id).body_md == (
-        "# Doc\n\nStarted the second edit.\n"
-    )
+    assert parse_page_frontmatter(
+        _stored(page_service, second.version_id).body_md
+    ).body == ("# Doc\n\nStarted the second edit.\n")
 
     right_row = _save(
         page_service,
@@ -1232,7 +1242,10 @@ def test_a_hard_break_only_save_is_stored(page_service, actor):
     receipt = added.data.edit_receipt
     assert receipt.chars_added - receipt.chars_removed == 2
     stored = _stored(page_service, created.version_id)
-    assert stored.body_md == "# Poem\n\nline one  \nline two\n"
+    assert (
+        parse_page_frontmatter(stored.body_md).body
+        == "# Poem\n\nline one  \nline two\n"
+    )
     assert stored.editing_revision == added.data.editing_revision
 
     removed = page_service.autosave_page(
@@ -1249,9 +1262,9 @@ def test_a_hard_break_only_save_is_stored(page_service, actor):
         expected_editing_revision=stored.editing_revision,
     )
     assert removed.editing_revision == stored.editing_revision + 1
-    assert _stored(page_service, created.version_id).body_md == (
-        "# Poem\n\nline one\nline two\n"
-    )
+    assert parse_page_frontmatter(
+        _stored(page_service, created.version_id).body_md
+    ).body == ("# Poem\n\nline one\nline two\n")
 
 
 def test_discarding_an_edit_never_brings_back_a_rejected_draft(page_service, actor):

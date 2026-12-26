@@ -3,11 +3,17 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from backend.utils.frontmatter_header import (
+    Header,
+    HeaderEntry,
+    HeaderProblem,
+    header_end_line,
+    header_span,
+    read_header,
+)
 from backend.utils.markdown_fence import fence_opener, is_fence_closer
 from backend.utils.markdown_parser import COMMONMARK
 
-FRONTMATTER_DELIMITERS = {"---", "..."}
-PAGE_METADATA_FIELDS = {"title", "slug", "type", "tags", "aliases"}
 TAG_MAX_LENGTH = 48
 ALIAS_MAX_LENGTH = 80
 METADATA_LIST_MAX_ITEMS = 32
@@ -40,19 +46,9 @@ def normalize_page_aliases(aliases: list[str] | None) -> list[str]:
     return normalized
 
 
-PAGE_TYPES = {
-    "overview",
-    "source",
-    "entity",
-    "concept",
-    "synthesis",
-    "comparison",
-    "decision",
-    "contradiction",
-    "query",
-    "guide",
-}
-
+# The one type dtxWiki provides. Every other type is the author's own word.
+DEFAULT_PAGE_TYPE = "document"
+PAGE_TYPE_MAX_LENGTH = 256
 _YAML_RESERVED = {"true", "false", "null", "yes", "no", "on", "off", "~"}
 _YAML_UNSAFE_CHARS = set(
     map(chr, (9, 10, 33, 34, 35, 37, 38, 39, 42, 44, 58, 64, 91, 93, 96, 123, 124, 125))
@@ -61,18 +57,25 @@ _YAML_UNSAFE_CHARS = set(
 
 @dataclass(frozen=True)
 class PageFrontmatter:
+    """What a page's header says. The header text itself is never changed here."""
+
     body: str
     has_frontmatter: bool
-    page_type: str | None
-    tags: list[str] | None
-    aliases: list[str] | None
+    page_type: str | None = None
+    tags: list[str] | None = None
+    aliases: list[str] | None = None
     title: str | None = None
+    description: str | None = None
+    # A ``type`` key is present but is not one-line text (empty, list, number).
+    type_ignored: bool = False
+    header: Header = Header()
 
 
 def validate_frontmatter_input(markdown: str) -> None:
     """Validate authored metadata before the forgiving read parser deduplicates.
 
     Reads keep supporting historical metadata. Only write boundaries call this.
+    A header that cannot be read is kept as written and reported by lint.
     """
     from backend.domain.input_policy import (
         InputPolicyError,
@@ -80,49 +83,20 @@ def validate_frontmatter_input(markdown: str) -> None:
         validate_title,
     )
 
-    lines = markdown.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    closing = _frontmatter_closing_index(lines)
-    if closing is None:
-        return
-    header = lines[1:closing]
-    for index, line in enumerate(header):
-        pair = _frontmatter_key_value(line)
-        if pair is None:
+    header = _header_of(markdown)
+    title = _entry_text(header.get("title"))
+    if title:
+        validate_title(title)
+    page_type = _type_text(header.get("type"))
+    if page_type is not None:
+        normalize_page_type(page_type)
+    for field, limit in (("tags", TAG_MAX_LENGTH), ("aliases", ALIAS_MAX_LENGTH)):
+        values = _entry_labels(header.get(field))
+        if values is None:
             continue
-        key, raw = pair
-        if key == "title":
-            # The reader treats an empty or null title as absent.
-            if _parse_scalar(raw):
-                validate_title(_parse_scalar(raw))
-        elif key in {"tags", "aliases"}:
-            values = []
-            flow = raw.startswith("[") and raw.endswith("]")
-            inner = raw[1:-1].strip() if flow else raw
-            if inner and raw != "null":
-                try:
-                    decoded = json.loads(raw)
-                except json.JSONDecodeError:
-                    decoded = None
-                if isinstance(decoded, list) and any(
-                    isinstance(value, (dict, list)) for value in decoded
-                ):
-                    raise InputPolicyError(f"{key} entries must be scalar values")
-                # Share the reader's lexical scalar extraction. str(True) or
-                # str(1e3) would change the stored labels to True or 1000.0.
-                values = _inline_metadata_values(raw)
-                # YAML allows one trailing comma in a flow sequence. Any other
-                # empty item is still rejected.
-                if flow and inner.endswith(","):
-                    values.pop()
-            elif not raw:
-                for following in header[index + 1 :]:
-                    if not following.strip():
-                        continue
-                    if not following.lstrip().startswith("- "):
-                        break
-                    values.append(_parse_scalar(following.lstrip()[2:]))
-            limit = 48 if key == "tags" else 80
-            validate_labels(values, field=key, max_length=limit)
+        if None in values:
+            raise InputPolicyError(f"{field} entries must be scalar values")
+        validate_labels(values, field=field, max_length=limit)
 
 
 def validate_agent_markdown_input(markdown: str) -> None:
@@ -159,6 +133,75 @@ def title_from_markdown_heading(markdown: str) -> str | None:
         if stripped.startswith("# "):
             return stripped[2:].strip() or None
     return None
+
+
+def normalize_page_type(value: str) -> str:
+    """The write contract of a page type: any one-line text."""
+    from backend.domain.input_policy import normalize_short_text
+
+    return normalize_short_text(
+        value, field="page_type", max_length=PAGE_TYPE_MAX_LENGTH
+    )
+
+
+def is_page_type(value: str | None, *types: str) -> bool:
+    """Whether a page has one of these types; letter case does not matter."""
+    return value is not None and value.casefold() in {t.casefold() for t in types}
+
+
+def frontmatter_problem(markdown: str) -> HeaderProblem | None:
+    """Why a header has no values.
+
+    Saving keeps such a header as written; this only explains it to the author.
+    """
+    return _header_of(markdown).problem
+
+
+def _header_of(markdown: str) -> Header:
+    span = header_span(markdown)
+    return Header() if span is None else read_header(markdown[span[0] : span[1]])
+
+
+def _entry_text(entry: HeaderEntry | None) -> str | None:
+    """A scalar's own characters: ``title: 2024`` is the title "2024"."""
+    if entry is None or entry.text is None or entry.value is None:
+        return None
+    return entry.text.strip() or None
+
+
+def public_page_body(markdown: str) -> str:
+    """The body anonymous readers get.
+
+    They never got anything from a leading ``---`` block, header or not, and
+    what was published under that rule stays hidden.
+    """
+    parsed = parse_page_frontmatter(markdown)
+    lines = parsed.body.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    if parsed.has_frontmatter or lines[0].strip() != "---":
+        return parsed.body
+    for index, line in enumerate(lines[1:], start=1):
+        if line.strip() in {"---", "..."}:
+            return "\n".join(lines[index + 1 :]).removeprefix("\n")
+    return parsed.body
+
+
+def _type_text(entry: HeaderEntry | None) -> str | None:
+    """The text of a ``type`` value, or None when it is not one-line text."""
+    if entry is None or not isinstance(entry.value, str):
+        return None
+    text = entry.value.strip()
+    return None if not text or "\n" in text else text
+
+
+def _entry_labels(entry: HeaderEntry | None) -> list[str | None] | None:
+    """The entries of a list field; one scalar is a list with one entry."""
+    if entry is None:
+        return None
+    if entry.items is not None:
+        return [item.text for item in entry.items]
+    if entry.value is None or entry.text == "":
+        return []
+    return [entry.text]
 
 
 def render_frontmatter(fields: dict[str, object]) -> str:
@@ -201,237 +244,25 @@ def _is_yaml_numeric(text: str) -> bool:
 
 
 def parse_page_frontmatter(markdown: str) -> PageFrontmatter:
-    normalized = markdown.replace("\r\n", "\n").replace("\r", "\n")
-    lines = normalized.split("\n")
-    closing_index = _frontmatter_closing_index(lines)
-    if closing_index is None:
-        return PageFrontmatter(
-            body=markdown,
-            has_frontmatter=False,
-            page_type=None,
-            tags=None,
-            aliases=None,
-        )
-
-    frontmatter_lines = lines[1:closing_index]
-    page_type: str | None = None
-    tags: list[str] | None = None
-    aliases: list[str] | None = None
-    title: str | None = None
-    for index, line in enumerate(frontmatter_lines):
-        match = _frontmatter_key_value(line)
-        if match is None:
-            continue
-        key, raw_value = match
-        if key == "title":
-            value = _parse_scalar(raw_value)
-            title = value or None
-        elif key == "type":
-            value = _parse_scalar(raw_value)
-            page_type = value if value in PAGE_TYPES else None
-        elif key == "tags":
-            if raw_value.strip():
-                tags = _parse_inline_tags(raw_value)
-            else:
-                tags = _parse_block_tags(frontmatter_lines[index + 1 :])
-        elif key == "aliases":
-            if raw_value.strip():
-                aliases = _parse_inline_aliases(raw_value)
-            else:
-                aliases = _parse_block_aliases(frontmatter_lines[index + 1 :])
-
-    body = "\n".join(lines[closing_index + 1 :])
-    if body.startswith("\n"):
-        body = body[1:]
+    span = header_span(markdown)
+    if span is None:
+        return PageFrontmatter(body=markdown, has_frontmatter=False)
+    body = markdown[span[2] :].replace("\r\n", "\n").replace("\r", "\n")
+    header = read_header(markdown[span[0] : span[1]])
+    page_type = _type_text(header.get("type"))
+    tags = _entry_labels(header.get("tags"))
+    aliases = _entry_labels(header.get("aliases"))
     return PageFrontmatter(
-        body=body,
+        body=body.removeprefix("\n"),
         has_frontmatter=True,
         page_type=page_type,
-        tags=tags,
-        aliases=aliases,
-        title=title,
+        tags=None if tags is None else _dedupe_tags(filter(None, tags)),
+        aliases=None if aliases is None else _dedupe_aliases(filter(None, aliases)),
+        title=_entry_text(header.get("title")),
+        description=_entry_text(header.get("description")),
+        type_ignored=header.get("type") is not None and page_type is None,
+        header=header,
     )
-
-
-def upsert_page_frontmatter(
-    markdown: str,
-    *,
-    title: str,
-    slug: str,
-    page_type: str,
-    tags: list[str],
-    aliases: list[str] | None = None,
-) -> str:
-    normalized = markdown.replace("\r\n", "\n").replace("\r", "\n")
-    lines = normalized.split("\n")
-    closing_index = _frontmatter_closing_index(lines)
-    if closing_index is None:
-        extra_lines: list[str] = []
-        body = normalized.lstrip("\n")
-    else:
-        frontmatter_lines = lines[1:closing_index]
-        managed_indexes = _managed_frontmatter_indexes(frontmatter_lines)
-        extra_lines = [
-            line
-            for index, line in enumerate(frontmatter_lines)
-            if index not in managed_indexes
-        ]
-        body = "\n".join(lines[closing_index + 1 :]).lstrip("\n")
-
-    aliases_yaml = ", ".join(_quote_yaml_string(alias) for alias in (aliases or []))
-    frontmatter = [
-        "---",
-        f"title: {_quote_yaml_string(title.strip() or 'Untitled')}",
-        f"slug: {slug}",
-        f"type: {page_type}",
-        f"tags: [{', '.join(_quote_yaml_string(tag) for tag in tags)}]",
-        f"aliases: [{aliases_yaml}]",
-        *extra_lines,
-        "---",
-        "",
-    ]
-    return "\n".join(frontmatter) + body
-
-
-def _frontmatter_closing_index(lines: list[str]) -> int | None:
-    if len(lines) < 3 or lines[0].strip() != "---":
-        return None
-    for index, line in enumerate(lines[1:], start=1):
-        if line.strip() in FRONTMATTER_DELIMITERS:
-            return index
-    return None
-
-
-def _frontmatter_key_value(line: str) -> tuple[str, str] | None:
-    if line.startswith((" ", "\t")) or ":" not in line:
-        return None
-    key, raw_value = line.split(":", maxsplit=1)
-    key = key.strip()
-    if not key.replace("_", "").replace("-", "").isalnum():
-        return None
-    return key, raw_value.strip()
-
-
-def _managed_frontmatter_indexes(lines: list[str]) -> set[int]:
-    indexes: set[int] = set()
-    for index, line in enumerate(lines):
-        match = _frontmatter_key_value(line)
-        if match is None:
-            continue
-        key, _raw_value = match
-        if key not in PAGE_METADATA_FIELDS:
-            continue
-        indexes.add(index)
-        # All managed keys may carry an indented block payload (block-style
-        # list, multi-line scalar, etc.). Sweep the indented continuation
-        # so malformed values do not accumulate into extra_lines on round
-        # trip. (Previously only `tags:` did this.)
-        indexes.update(_indented_block_indexes(lines, index + 1))
-    return indexes
-
-
-def _indented_block_indexes(lines: list[str], start_index: int) -> set[int]:
-    indexes: set[int] = set()
-    for index in range(start_index, len(lines)):
-        line = lines[index]
-        if (
-            not line.strip()
-            or line.startswith((" ", "\t"))
-            or line.lstrip().startswith("- ")
-        ):
-            indexes.add(index)
-            continue
-        break
-    return indexes
-
-
-def _parse_inline_tags(value: str) -> list[str]:
-    trimmed = value.strip()
-    if not trimmed or trimmed == "[]":
-        return []
-    return _dedupe_tags(_inline_metadata_values(trimmed))
-
-
-def _parse_block_tags(lines: list[str]) -> list[str]:
-    values: list[str] = []
-    for line in lines:
-        if not line.strip():
-            continue
-        stripped = line.lstrip()
-        if not stripped.startswith("- "):
-            break
-        values.append(_parse_scalar(stripped[2:]))
-    return _dedupe_tags(values)
-
-
-def _parse_inline_aliases(value: str) -> list[str]:
-    trimmed = value.strip()
-    if not trimmed or trimmed == "[]":
-        return []
-    return _dedupe_aliases(_inline_metadata_values(trimmed))
-
-
-def _inline_metadata_values(value: str) -> list[str]:
-    """Split flow-list commas without splitting quoted aliases or escapes."""
-    raw = value.strip()
-    if raw.startswith("[") and raw.endswith("]"):
-        raw = raw[1:-1]
-    values: list[str] = []
-    token: list[str] = []
-    quote: str | None = None
-    escaped = False
-    for character in raw:
-        if quote is not None:
-            token.append(character)
-            if escaped:
-                escaped = False
-            elif character == "\\" and quote == '"':
-                escaped = True
-            elif character == quote:
-                quote = None
-        elif character == ",":
-            values.append(_parse_scalar("".join(token)))
-            token = []
-        else:
-            if character in {"'", '"'} and not "".join(token).strip():
-                quote = character
-            token.append(character)
-    values.append(_parse_scalar("".join(token)))
-    return values
-
-
-def _parse_block_aliases(lines: list[str]) -> list[str]:
-    values: list[str] = []
-    for line in lines:
-        if not line.strip():
-            continue
-        stripped = line.lstrip()
-        if not stripped.startswith("- "):
-            break
-        values.append(_parse_scalar(stripped[2:]))
-    return _dedupe_aliases(values)
-
-
-def _parse_scalar(value: str) -> str:
-    trimmed = value.strip()
-    if not trimmed or trimmed == "null":
-        return ""
-    if trimmed.startswith('"') and trimmed.endswith('"'):
-        # Quoted values are written by _quote_yaml_string as JSON strings.
-        # Decode that same subset so Unicode and escaped quote/backslash
-        # values round-trip instead of being exposed as literal escapes.
-        try:
-            parsed = json.loads(trimmed)
-        except json.JSONDecodeError:
-            # Keep hand-authored malformed frontmatter as forgiving as the
-            # original quote-stripping parser.
-            return trimmed[1:-1]
-        if isinstance(parsed, str):
-            return parsed
-        return trimmed[1:-1]
-    if trimmed.startswith("'") and trimmed.endswith("'"):
-        return trimmed[1:-1]
-    return trimmed
 
 
 def _dedupe_tags(tags) -> list[str]:
@@ -463,12 +294,25 @@ def _dedupe_aliases(aliases) -> list[str]:
     return normalized
 
 
-def _quote_yaml_string(value: str) -> str:
-    return json.dumps(value, ensure_ascii=False)
-
-
 def derive_nav_description(markdown: str | None, *, max_length: int = 200) -> str:
-    """First prose paragraph of the frontmatter-stripped body (nav summary).
+    """The author's ``description``, or the first prose paragraph without one."""
+    if not markdown:
+        return ""
+    description = parse_page_frontmatter(markdown).description
+    if description:
+        return _shorten(description, max_length)
+    return derive_body_excerpt(markdown, max_length=max_length)
+
+
+def _shorten(text: str, max_length: int) -> str:
+    collapsed = " ".join(text.split())
+    if len(collapsed) > max_length:
+        return collapsed[: max_length - 1].rstrip() + "…"
+    return collapsed
+
+
+def derive_body_excerpt(markdown: str | None, *, max_length: int = 200) -> str:
+    """First prose paragraph of the frontmatter-stripped body.
 
     Frontmatter-aware (unlike a naive ``\n\n`` splitter): an editor-saved
     body whose closing ``---`` has no trailing blank line must still yield the
@@ -527,10 +371,7 @@ def derive_nav_description(markdown: str | None, *, max_length: int = 200) -> st
         prose.append(line)
     if not prose or not _has_text(prose, body, env):
         return ""
-    collapsed = " ".join(" ".join(prose).split())
-    if len(collapsed) > max_length:
-        return collapsed[: max_length - 1].rstrip() + "…"
-    return collapsed
+    return _shorten(" ".join(prose), max_length)
 
 
 def _has_text(paragraph: list[str], body: str, env: dict) -> bool:
@@ -564,18 +405,6 @@ def _content(source: str, env: dict) -> str:
 
 
 def frontmatter_body_offset(lines: list[str]) -> int:
-    """Index of the first body line after a leading YAML frontmatter block.
-
-    Matches :func:`backend.utils.page_frontmatter.parse_page_frontmatter`
-    exactly (incl. the ``len < 3`` minimum): a leading ``---`` is frontmatter
-    ONLY when a later ``---``/``...`` closes it. An unclosed leading ``---`` is
-    body (a thematic break) — there is no "unclosed frontmatter" error, because
-    it can't be told apart from a valid rule + colon line like ``Note: ...``
-    (LG-F4). Returns 0 when there is no closed frontmatter block to strip.
-    """
-    if len(lines) < 3 or lines[0].strip() != "---":
-        return 0
-    for idx in range(1, len(lines)):
-        if lines[idx].strip() in FRONTMATTER_DELIMITERS:
-            return idx + 1
-    return 0
+    """Index of the first body line after a leading header; 0 without one."""
+    end = header_end_line(lines)
+    return 0 if end is None else end + 1

@@ -42,7 +42,6 @@ from backend.utils.context_version_refs import (
     referenced_context_version_id,
     version_id_from_ref,
 )
-from backend.utils.page_frontmatter import parse_page_frontmatter
 
 logger = logging.getLogger(__name__)
 
@@ -85,8 +84,10 @@ def project_review_target(
         # A feedback-only capture has no document; its summary is feedback
         # content, readable exactly where feedback itself is.
         feedback = get_in_workspace(
-            session, FeedbackItem,
-            workspace_id=workspace_id, resource_id=operation.target_id,
+            session,
+            FeedbackItem,
+            workspace_id=workspace_id,
+            resource_id=operation.target_id,
         )
         if feedback is None or not actor_can_read_feedback(actor):
             return None, ReviewContentTarget(
@@ -114,8 +115,10 @@ def _context_placement_target(
     from backend.services.tree_read import TreeReadService
 
     node = get_in_workspace(
-        session, WorkspaceTreeNode,
-        workspace_id=workspace_id, resource_id=operation.target_id,
+        session,
+        WorkspaceTreeNode,
+        workspace_id=workspace_id,
+        resource_id=operation.target_id,
     )
     if (
         actor is None
@@ -128,20 +131,26 @@ def _context_placement_target(
         or not TreeReadService.node_visible_to_actor(session, node, actor)
     ):
         return _unavailable("context")
-    associated = session.scalars(select_in_workspace(
-        ChangeOperation,
-        workspace_id=workspace_id,
-        criteria=[
-            ChangeOperation.change_set_id == operation.change_set_id,
-            ChangeOperation.target_type == "context_page",
-            ChangeOperation.target_id == node.target_id,
-            ChangeOperation.operation == "context_ingress_accept",
-        ],
-    )).all()
+    associated = session.scalars(
+        select_in_workspace(
+            ChangeOperation,
+            workspace_id=workspace_id,
+            criteria=[
+                ChangeOperation.change_set_id == operation.change_set_id,
+                ChangeOperation.target_type == "context_page",
+                ChangeOperation.target_id == node.target_id,
+                ChangeOperation.operation == "context_ingress_accept",
+            ],
+        )
+    ).all()
     if len(associated) != 1:
         return _unavailable("context")
     document, candidate = _context_target(
-        session, associated[0], workspace_id, actor, allow_archived=False,
+        session,
+        associated[0],
+        workspace_id,
+        actor,
+        allow_archived=False,
     )
     if (
         document.document_id != node.target_id
@@ -323,16 +332,12 @@ def _context_target(
             content.draft_parent_version_id = parent.id
             content.draft_parent_version_no = parent.version_no
     if content.can_diff:
-        # Same lexical body extraction and input ceiling as PageService.diff_versions.
+        # Same input and ceiling as PageService.diff_versions.
         from backend.services.page_service import PAGE_DIFF_MAX_INPUT_CHARS
 
         try:
-            old_body = (
-                ""
-                if baseline is None
-                else parse_page_frontmatter(baseline.body_md).body
-            )
-            new_body = parse_page_frontmatter(version.body_md).body
+            old_body = "" if baseline is None else baseline.body_md
+            new_body = version.body_md
         except ContextStorageServiceError as exc:
             # Review rows carry no body, so this is only an availability check.
             # An unreadable snapshot marks the comparison unavailable.

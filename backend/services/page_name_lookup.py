@@ -76,7 +76,6 @@ def visible_page_name_matches(
     name_norm: str | None = None,
     page_ids: set[UUID] | None = None,
     name_kinds: set[str] | None = None,
-    context_types: list[str] | None = None,
     statuses: list[str] | None = None,
     include_unpublished: bool = False,
 ) -> list[VisiblePageNameMatch]:
@@ -117,8 +116,6 @@ def visible_page_name_matches(
         statement = statement.where(PageNameIndex.page_id.in_(page_ids))
     if name_kinds:
         statement = statement.where(PageNameIndex.name_kind.in_(name_kinds))
-    if context_types:
-        statement = statement.where(ContextPage.page_type.in_(context_types))
     if statuses:
         statement = statement.where(ContextPage.lifecycle_status.in_(statuses))
 

@@ -809,7 +809,7 @@ describe("PageEditor", () => {
         return jsonResponse({ data: [] });
       }
       if (url.includes("/api/v1/workspaces/11111111-1111-4111-8111-111111111111/context/pages/tags?")) {
-        return jsonResponse({ data: ["Migration", "Infra"] });
+        return jsonResponse({ data: ["Migration", "Infra"], page_types: ["decision", "Metric"] });
       }
       if (url.includes("/api/v1/workspaces/11111111-1111-4111-8111-111111111111/context/pages?")) {
         return jsonResponse({ data: [], next_cursor: null });
@@ -843,17 +843,19 @@ describe("PageEditor", () => {
     commitChip(tagsInput, "Migration");
     commitChip(tagsInput, "Infra");
     const pageType = screen.getByLabelText("Page type");
-    expect(within(pageType).getAllByRole("option")).toHaveLength(10);
-    expect(screen.getByText("A high-level summary of a topic or area."))
-      .toBeInTheDocument();
-    await userEvent.selectOptions(pageType, "decision");
-    expect(screen.getByText("A record of a decision, its rationale, and its outcome."))
-      .toBeInTheDocument();
+    expect(pageType).toHaveValue("document");
+    await userEvent.click(pageType);
+    // Types used in the workspace come first, then the built-in one.
+    expect((await screen.findAllByRole("option")).map((option) => option.textContent))
+      .toEqual(["decision", "Metric", "document"]);
+    await userEvent.clear(pageType);
+    expect(pageType).toHaveValue("");
+    await userEvent.type(pageType, "dec{ArrowDown}{Enter}");
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
     await act(async () => {
       await i18n.changeLanguage("ko");
     });
     expect(screen.getByLabelText("페이지 유형")).toHaveValue("decision");
-    expect(screen.getByText("결정 내용, 근거, 결과 기록")).toBeInTheDocument();
     await act(async () => {
       await i18n.changeLanguage("en");
     });
@@ -878,13 +880,12 @@ describe("PageEditor", () => {
         // never pass through this editor.
         placement_parent_node_id: "66666666-6666-4666-8666-666666666666",
       });
-      expect(createBody.body_md).toContain('title: "Release notes"');
-      expect(createBody.body_md).toContain("slug: release-notes");
-      expect(createBody.body_md).toContain('icon: "lucide:file-text"');
+      expect(createBody.body_md).toContain("title: Release notes");
+      expect(createBody.body_md).not.toMatch(/^(slug|icon):/m);
       expect(createBody.body_md).not.toContain("\ncover:");
       expect(createBody.body_md).toContain("type: decision");
-      expect(createBody.body_md).toContain('tags: ["Migration", "Infra"]');
-      expect(createBody.body_md).toContain('aliases: ["Launch Plan"]');
+      expect(createBody.body_md).toContain("tags:\n  - Migration\n  - Infra");
+      expect(createBody.body_md).toContain("aliases:\n  - Launch Plan");
     });
     expect(fetchMock.mock.calls.map((call) => call[0])).toContain(
       `${BASE}/api/v1/workspaces/11111111-1111-4111-8111-111111111111/library/items?limit=100`,
@@ -3863,7 +3864,7 @@ describe("PageEditor", () => {
       base_version_id: "v1",
       base_content_hash: "a".repeat(64),
     });
-    expect(payload.body_md).toContain('title: "Beacon title"');
+    expect(payload.body_md).toContain("title: Beacon title");
   });
 
   it("still sends a dismissal backstop through beforeunload with a save already in flight in the same turn", async () => {

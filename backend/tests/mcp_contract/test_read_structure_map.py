@@ -60,7 +60,7 @@ def test_read_structure_map_covers_every_block_kind_with_ids_and_hashes(
 
     heading = result.blocks[0]
     assert heading.preview == "# Title"
-    assert heading.line_span == (1, 2)
+    assert heading.line_span == (5, 6)
 
 
 @pytest.mark.parametrize("newline", ["\r", "\r\n"])
@@ -91,9 +91,9 @@ def test_read_structure_map_preview_uses_the_shared_raw_line_table(
 
     assert result.envelope.result_status == "succeeded"
     assert [(block.line_span, block.preview) for block in result.blocks] == [
-        ((1, 2), "# First"),
-        ((3, 4), "second paragraph"),
-        ((5, 6), "## Third"),
+        ((5, 6), "# First"),
+        ((7, 8), "second paragraph"),
+        ((9, 10), "## Third"),
     ]
 
 

@@ -26,6 +26,7 @@ from backend.services.page_service import sync_page_projections
 from backend.tests.conftest import authenticate_test_client_in_workspace
 from backend.tests.utils.context_git import save_then_publish
 from backend.utils.markdown_links import rendered_wikilinks
+from backend.utils.page_frontmatter import parse_page_frontmatter
 
 pytestmark = pytest.mark.integration
 
@@ -802,7 +803,7 @@ def test_rebuilt_reader_links_override_current_but_not_immutable_history(
     with page_service.session_factory.begin() as session:
         page = session.get(ContextPage, source.id)
         version = session.get(ContextPageVersion, page.current_published_version_id)
-        assert version.body_md == original_body
+        assert parse_page_frontmatter(version.body_md).body == original_body
         sync_page_projections(
             session, page=page, version=version, record_graph_observations=False
         )

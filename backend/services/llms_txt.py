@@ -24,8 +24,8 @@ from backend.services.context_media_legacy_cutover import (
 from backend.services.page_service import title_from_markdown_heading
 from backend.services.public_page_exposure import INDEXED_WEB
 from backend.utils.page_frontmatter import (
-    derive_nav_description,
-    parse_page_frontmatter,
+    derive_body_excerpt,
+    public_page_body,
 )
 
 
@@ -114,23 +114,21 @@ def _render_public_workspace_llms_txt(
             )
         except LegacyMediaCutoverConflictError:
             continue
-        published_body = parse_page_frontmatter(version.body_md).body
+        published_body = public_page_body(version.body_md)
         published_title = title_from_markdown_heading(published_body) or page.slug
-        projections.append((published_title, page, version))
+        projections.append((published_title, page, published_body))
     projections.sort(key=lambda item: (item[0].casefold(), item[1].slug))
     lines = [f"# {workspace.title or workspace.slug}", ""]
     if workspace.goal:
         lines.extend([f"> {workspace.goal}", ""])
     lines.append("## Pages")
     lines.append("")
-    for published_title, page, version in projections:
+    for published_title, page, published_body in projections:
         encoded_slug = quote(page.slug, safe="")
         href = f"{base_url}/api/v1/public/w/{workspace.slug}/pages/{encoded_slug}"
-        description = (
-            version.nav_description
-            if version.nav_description is not None
-            else derive_nav_description(version.body_md)
-        )
+        # The public page shows the body only, so its summary comes from the body:
+        # an authored ``description`` may be meant for signed-in readers.
+        description = derive_body_excerpt(published_body)
         if description:
             lines.append(f"- [{published_title}]({href}): {description}")
         else:

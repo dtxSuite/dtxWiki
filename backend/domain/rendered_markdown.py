@@ -11,6 +11,8 @@ from markdown_it import MarkdownIt
 from markdown_it.token import Token
 from mdit_py_plugins.footnote import footnote_plugin
 
+from backend.utils.frontmatter_header import ECMASCRIPT_WHITESPACE, header_span
+
 GFM_AUTOLINK_LITERAL = re.compile(
     # GFM's extended `www.` autolink can follow punctuation, including an
     # underscore, but not a Unicode letter or digit. The scheme-prefixed form
@@ -28,17 +30,6 @@ GFM_AUTOLINK_LITERAL = re.compile(
 _GFM_AUTOLINK_TRAILING_PUNCTUATION = re.compile(r"[!\"&')*,.:;<>?\]_~]+$")
 _GFM_AUTOLINK_RESOURCE_START = re.compile(r"\](?:\(|\[)")
 _GFM_TRAILING_NAMED_CHARACTER_REFERENCE = re.compile(r"&[A-Za-z][A-Za-z\d]+;$")
-_PAGE_FRONTMATTER_KEYS = frozenset({"title", "slug", "icon", "type", "tags", "aliases"})
-_ECMASCRIPT_WHITESPACE = (
-    "\u0009\u000a\u000b\u000c\u000d\u0020\u00a0\u1680"
-    "\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
-    "\u2028\u2029\u202f\u205f\u3000\ufeff"
-)
-_PAGE_FRONTMATTER_KEY_VALUE = re.compile(
-    rf"^([A-Za-z_][A-Za-z0-9_-]*)"
-    rf"[{_ECMASCRIPT_WHITESPACE}]*:[{_ECMASCRIPT_WHITESPACE}]*"
-    r"([^\n\r\u2028\u2029]*)$"
-)
 
 
 @dataclass(frozen=True, slots=True)
@@ -661,30 +652,12 @@ def visible_markdown_projection(markdown: str) -> str:
 
 
 def rendered_page_body(markdown: str) -> tuple[str, int]:
-    """Mirror the page renderer's known-key frontmatter stripping contract."""
+    """The body the page renderer shows and its offset in ``markdown``."""
 
-    lines = _crlf_lines_keepends(markdown)
-    first_line = ecmascript_trim(lines[0]) if lines else ""
-    if len(lines) < 3 or first_line != "---":
+    span = header_span(markdown)
+    if span is None:
         return markdown, 0
-
-    closing_index: int | None = None
-    for index, line in enumerate(lines[1:], start=1):
-        if ecmascript_trim(line) in {"---", "..."}:
-            closing_index = index
-            break
-    if closing_index is None:
-        return markdown, 0
-
-    has_known_key = any(
-        (match := _PAGE_FRONTMATTER_KEY_VALUE.match(line.rstrip("\r\n"))) is not None
-        and match.group(1) in _PAGE_FRONTMATTER_KEYS
-        for line in lines[1:closing_index]
-    )
-    if not has_known_key:
-        return markdown, 0
-
-    body_start = sum(len(line) for line in lines[: closing_index + 1])
+    body_start = span[2]
     if markdown.startswith("\r\n", body_start):
         body_start += 2
     elif body_start < len(markdown) and markdown[body_start] in "\r\n":
@@ -700,29 +673,7 @@ def ecmascript_trim(value: str) -> str:
     let the backend hide text that the React renderer keeps visible.
     """
 
-    return value.strip(_ECMASCRIPT_WHITESPACE)
-
-
-def _crlf_lines_keepends(source: str) -> list[str]:
-    """Split exactly like the frontend's CRLF/CR normalization plus LF split."""
-
-    lines: list[str] = []
-    start = 0
-    cursor = 0
-    while cursor < len(source):
-        if source[cursor] == "\r":
-            end = cursor + 2 if source.startswith("\r\n", cursor) else cursor + 1
-            lines.append(source[start:end])
-            start = end
-            cursor = end
-            continue
-        if source[cursor] == "\n":
-            end = cursor + 1
-            lines.append(source[start:end])
-            start = end
-        cursor += 1
-    lines.append(source[start:])
-    return lines
+    return value.strip(ECMASCRIPT_WHITESPACE)
 
 
 def markdown_code_mask(

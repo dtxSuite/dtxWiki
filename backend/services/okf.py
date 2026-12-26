@@ -21,7 +21,6 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from backend.models.context import (
-    CONTEXT_PAGE_TYPES,
     ContextPage,
     ContextPageVersion,
 )
@@ -37,8 +36,9 @@ from backend.services.entity_ref import library_stable_url
 from backend.services.index_refs import format_index_ref, index_line
 from backend.services.mcp_chat.mcp_read_projection import record_served_read
 from backend.services.read_errors import DuplicateSlugError
+from backend.utils.frontmatter_header import Header, edit_header
 from backend.utils.page_frontmatter import (
-    _parse_scalar,
+    DEFAULT_PAGE_TYPE,
     derive_nav_description,
     parse_page_frontmatter,
 )
@@ -146,17 +146,39 @@ def render_context_concept(
     workspace_slug: str,
     resource_url: str | None = None,
 ) -> str:
-    """Full OKF concept document: YAML frontmatter + Markdown body."""
+    """Full OKF concept document: YAML frontmatter + Markdown body.
+
+    The stored page is the document. Values its own header already states stay
+    as authored; dtxWiki's are added only for keys the author did not write.
+    """
     fields = project_context_frontmatter(page, version, workspace_slug=workspace_slug)
     if resource_url is not None:
         fields["resource"] = resource_url
-    frontmatter = render_frontmatter(fields)
-    # A-2: editor-saved bodies carry an embedded frontmatter block (the page
-    # editor upserts one); strip it so the rendered concept has exactly ONE
-    # frontmatter block — the OKF projection above.
     raw_body = version.body_md if version and version.body_md else ""
-    body = parse_page_frontmatter(raw_body).body if raw_body else ""
-    return f"{frontmatter}\n\n{body}".rstrip() + "\n"
+    parsed = parse_page_frontmatter(raw_body)
+    if parsed.has_frontmatter:
+        # A header that cannot take more keys is still the author's document.
+        changes = missing_header_values(parsed.header, fields)
+        stored = edit_header(raw_body, changes) or raw_body
+        # A bundle addresses its pages by slug, whatever the author's key says.
+        if parsed.header.get("slug") is not None and "slug" in fields:
+            stored = edit_header(stored, {"slug": str(fields["slug"])}) or stored
+        return stored.rstrip() + "\n"
+    return f"{render_frontmatter(fields)}\n\n{parsed.body}".rstrip() + "\n"
+
+
+def missing_header_values(
+    header: Header, fields: dict[str, object]
+) -> dict[str, str | list[str]]:
+    return {
+        key: value.isoformat()
+        if isinstance(value, datetime)
+        else value
+        if isinstance(value, list)
+        else str(value)
+        for key, value in fields.items()
+        if value not in (None, "", []) and header.get(key) is None
+    }
 
 
 # --- index.md (progressive-disclosure catalog) ------------------------------
@@ -564,11 +586,11 @@ def import_okf_bundle(
     actor_id: str,
     actor_provenance: str,
     actor_kind: str = "human",
-    default_page_type: str = "concept",
+    default_page_type: str = DEFAULT_PAGE_TYPE,
 ) -> list[str]:
     """Consume an OKF bundle into a workspace: each canonical Context URL document
     becomes a Context page via ``page_service.write_page``. Liberal consumption —
-    an unknown OKF ``type`` falls back to ``default_page_type`` instead of
+    a missing OKF ``type`` falls back to ``default_page_type`` instead of
     rejecting the bundle. ``page_service`` is injected to avoid a service-import
     cycle. Returns the slugs that were newly created.
 
@@ -597,17 +619,13 @@ def import_okf_bundle(
         if locator.kind != "stable_full":
             continue
         parsed = parse_page_frontmatter(bundle[path])
-        header = bundle[path].split("\n---", 1)[0] if parsed.has_frontmatter else ""
-        slug_match = re.search(r"(?m)^slug:\s*([^\n]+)$", header)
-        slug = _parse_scalar(slug_match[1]) if slug_match else f"p-{locator.page_id}"
+        slug = parsed.header.values.get("slug") or f"p-{locator.page_id}"
         try:
             if _page_exists(page_service, workspace_slug, slug):
                 skipped.append(slug)
                 continue
             title = parsed.title or slug
-            page_type = parsed.page_type
-            if page_type not in CONTEXT_PAGE_TYPES:
-                page_type = default_page_type
+            page_type = parsed.page_type or default_page_type
             page_service.write_page(
                 workspace_slug=workspace_slug,
                 slug=slug,

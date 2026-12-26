@@ -120,6 +120,7 @@ def _seed_git_history(engine, workspace_id, key):
                     id=page,
                     workspace_id=workspace_id,
                     slug=slug,
+                    page_type="overview",
                     title=title,
                     created_at=git.now,
                     updated_at=git.now,
@@ -245,6 +246,7 @@ def _seed_unpublished_history(engine, workspace_id, now, key):
                 id=page_id,
                 workspace_id=workspace_id,
                 slug="unpublished-history",
+                page_type="overview",
                 title="Unpublished history",
                 lifecycle_status="draft",
                 created_at=now,
@@ -665,6 +667,7 @@ def _seed_locators(engine, dialect, workspace_id, key):
                 workspace_id=workspace_id,
                 slug="renamed-page",
                 title="Page",
+                page_type="overview",
             )
         )
         session.flush()

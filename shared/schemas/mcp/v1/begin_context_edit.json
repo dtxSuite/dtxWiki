@@ -359,19 +359,7 @@
             "type": "object"
           },
           "page_type": {
-            "default": "overview",
-            "enum": [
-              "overview",
-              "source",
-              "entity",
-              "concept",
-              "synthesis",
-              "comparison",
-              "decision",
-              "contradiction",
-              "query",
-              "guide"
-            ],
+            "default": "document",
             "title": "Page Type",
             "type": "string"
           },

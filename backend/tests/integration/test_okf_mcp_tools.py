@@ -123,7 +123,8 @@ def test_read_concept_tool_returns_frontmatter_and_body(session_factory):
     assert "Published body." in ok.content
     assert ok.frontmatter["type"] == "concept"
     assert ok.version_status == "published_snapshot"
-    assert ok.frontmatter["version_status"] == "published_snapshot"
+    # The header is the author's; dtxWiki's own facts are the fields beside it.
+    assert "version_status" not in ok.frontmatter
 
     draft = read_concept(
         {
@@ -134,7 +135,6 @@ def test_read_concept_tool_returns_frontmatter_and_body(session_factory):
     )
     assert draft.envelope.result_status == "succeeded"
     assert draft.version_status == "draft"
-    assert draft.frontmatter["version_status"] == "draft"
 
     # Draft-only concept is invisible to a viewer.
     nf = read_concept(

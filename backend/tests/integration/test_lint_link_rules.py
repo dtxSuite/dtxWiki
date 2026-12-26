@@ -14,6 +14,7 @@ from backend.services.body_preparer import BodyInput, BodyPreparer, WriteContext
 from backend.services.lint import LintContext, LintRegistry
 from backend.services.lint.scopes import findings_for_target
 from backend.services.page_service import PageService, refresh_page_links
+from backend.utils.page_frontmatter import parse_page_frontmatter
 
 pytestmark = pytest.mark.integration
 
@@ -259,7 +260,7 @@ def test_unresolved_and_healthy_links(session_factory):
         actor_id="test",
         actor_provenance="personal_access_token",
     )
-    assert saved.body_md == allowed_body
+    assert parse_page_frontmatter(saved.body_md).body == allowed_body
 
 
 def test_renamed_pinned_link_is_broken_slug_not_unresolved(session_factory):
